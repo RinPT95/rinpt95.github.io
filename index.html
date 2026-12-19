@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light" data-layout="desktop">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+    <meta name="description" content="ScanRinPro v2.0 — Phần mềm quét tài liệu giấy A4 thông minh AI tự bắt 4 điểm, tự làm phẳng không méo nội dung, ghép 2 mặt giấy tờ và xuất PDF sạch đẹp trên PC, Android & iOS.">
+    <meta name="theme-color" content="#0a66e6">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="ScanRinPro">
+    <title>ScanRinPro — Quét Tài Liệu A4 AI &amp; Ghép Hồ Sơ PDF</title>
+
+    <link rel="icon" type="image/svg+xml" href="./icons/logo-scanrinpro.svg">
+    <link rel="apple-touch-icon" href="./icons/logo-scanrinpro.svg">
+    <link rel="manifest" href="./manifest.webmanifest">
+
+    <!-- Typography: Plus Jakarta Sans & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Core PDF & iPhone HEIC Engines -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
+
+    <!-- Dynamic @page style for Exact 1:1 Millimeter A4 Printing -->
+    <style id="dynamic-print-page">
+        @page { size: A4 portrait; margin: 0mm; }
+    </style>
+
+    <link rel="stylesheet" href="./css/liquidglass.css">
+</head>
+<body>
+
+    <!-- =======================================================================
+         0. OPTICAL LIQUID GLASS SVG REFRACTION FILTER & UNIFIED ICON SPRITE
+         ======================================================================= -->
+    <svg width="0" height="0" style="position:absolute; width:0; height:0; overflow:hidden;" aria-hidden="true">
+        <defs>
+            <!-- Smooth Optical Lens Displacement Filter for Chromium Liquid Glass -->
+            <filter id="lg-refract-filter" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+                <feTurbulence type="fractalNoise" baseFrequency="0.014 0.018" numOctaves="2" seed="7" result="rawNoise"/>
+                <feGaussianBlur in="rawNoise" stdDeviation="3.5" result="smoothMap"/>
+                <feDisplacementMap in="SourceGraphic" in2="smoothMap" scale="4.5" xChannelSelector="R" yChannelSelector="G"/>
+            </filter>
+
+            <!-- Unified 1.85px Geometric Duotone Icon System -->
+            <symbol id="ico-scan-a4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="5" y="3" width="14" height="18" rx="2" fill="currentColor" fill-opacity="0.12"/>
+                <path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/>
+                <path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
+                <line x1="2" y1="12" x2="22" y2="12"/>
+            </symbol>
+            <symbol id="ico-dual-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3.5" width="18" height="7.5" rx="1.8" fill="currentColor" fill-opacity="0.12"/>
+                <rect x="3" y="13" width="18" height="7.5" rx="1.8"/>
+                <circle cx="7" cy="7.2" r="1.1"/><line x1="11" y1="7.2" x2="17" y2="7.2"/>
+                <line x1="7" y1="16.8" x2="17" y2="16.8"/>
+            </symbol>
+            <symbol id="ico-camera-ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2h3.4L9.2 4h5.6l1.8 2.5H20a2 2 0 0 1 2 2V18z" fill="currentColor" fill-opacity="0.12"/>
+                <circle cx="12" cy="13" r="3.6"/>
+                <path d="M18.5 9.5h.01"/>
+            </symbol>
+            <symbol id="ico-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+            </symbol>
+            <symbol id="ico-crop-quad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="5 5 19 4 20 19 4 18" fill="currentColor" fill-opacity="0.12"/>
+                <circle cx="5" cy="5" r="2"/><circle cx="19" cy="4" r="2"/>
+                <circle cx="20" cy="19" r="2"/><circle cx="4" cy="18" r="2"/>
+            </symbol>
+            <symbol id="ico-magic-flat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z" fill="currentColor" fill-opacity="0.15"/>
+                <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/>
+                <path d="M5 16l.7 1.6L7.3 18.3l-1.6.7L5 20.6l-.7-1.6-1.6-.7 1.6-.7L5 16z"/>
+            </symbol>
+            <symbol id="ico-deskew" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="5" width="18" height="14" rx="2" fill="currentColor" fill-opacity="0.1"/>
+                <line x1="6" y1="9.5" x2="18" y2="9.5"/>
+                <line x1="6" y1="12.5" x2="18" y2="12.5"/>
+                <line x1="6" y1="15.5" x2="14" y2="15.5"/>
+            </symbol>
+            <symbol id="ico-reset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="2 4 2 10 8 10"/>
+                <path d="M4.2 15a8.5 8.5 0 1 0 1.9-9.2L2 10"/>
+            </symbol>
+            <symbol id="ico-pdf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="currentColor" fill-opacity="0.14"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <path d="M12 11.5v6"/><polyline points="9.2 14.8 12 17.6 14.8 14.8"/>
+            </symbol>
+            <symbol id="ico-print" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 6 2 18 2 18 9"/>
+                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" fill="currentColor" fill-opacity="0.12"/>
+                <rect x="6" y="14" width="12" height="8"/>
+            </symbol>
+            <symbol id="ico-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+                <line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/>
+            </symbol>
+            <symbol id="ico-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/>
+                <rect x="3" y="14" width="7" height="7" rx="1.2"/>
+                <path d="M14 14h3v3h-3z"/><path d="M18 18h3v3h-3z"/><path d="M18 14h3"/><path d="M14 19h2"/>
+            </symbol>
+            <symbol id="ico-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2.2" fill="currentColor"/>
+                <line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2.2" fill="currentColor"/>
+                <line x1="4" y1="18" x2="20" y2="18"/><circle cx="10" cy="18" r="2.2" fill="currentColor"/>
+            </symbol>
+            <symbol id="ico-device" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="4" width="15" height="11" rx="2"/>
+                <line x1="6" y1="19" x2="13" y2="19"/><line x1="9.5" y1="15" x2="9.5" y2="19"/>
+                <rect x="16" y="9" width="6" height="11" rx="1.4" fill="currentColor" fill-opacity="0.18"/>
+            </symbol>
+            <symbol id="ico-theme" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z" fill="currentColor" fill-opacity="0.14"/>
+            </symbol>
+            <symbol id="ico-swap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="17 2 21 6 17 10"/><line x1="3" y1="6" x2="21" y2="6"/>
+                <polyline points="7 22 3 18 7 14"/><line x1="21" y1="18" x2="3" y2="18"/>
+            </symbol>
+            <symbol id="ico-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+            </symbol>
+        </defs>
+    </svg>
+
+    <!-- DEDICATED 1:1 MILLIMETER PRINT AREA (VISIBLE ONLY DURING CTRL+P) -->
+    <div id="print-area"></div>
+
+    <!-- HIDDEN ZERO-BLOCK HTTP NATIVE CAMERA & FILE INPUTS (ANDROID + iOS + PC) -->
+    <input type="file" id="nativeCamA4Input" accept="image/*" capture="environment" class="hidden" onchange="handleNativeCameraCapture(event, 'a4')">
+    <input type="file" id="nativeCamDualInput" accept="image/*" capture="environment" class="hidden" onchange="handleNativeCameraCapture(event, 'dual')">
+    <input type="file" id="a4FilesInput" multiple accept="image/*,.pdf,.heic,.heif" class="hidden" onchange="handleA4FilesUpload(event)">
+    <input type="file" id="quickBatchInput" multiple accept="image/*,.pdf,.heic,.heif" class="hidden" onchange="handleQuickBatchUpload(event)">
+    <input type="file" id="fileInput_front" accept="image/*,.pdf,.heic,.heif" class="hidden" onchange="handleSingleFileUpload(event, 'front')">
+    <input type="file" id="fileInput_back" accept="image/*,.pdf,.heic,.heif" class="hidden" onchange="handleSingleFileUpload(event, 'back')">
+
+    <!-- =======================================================================
+         1. FLOATING LIQUID GLASS HEADER BAR
+         ======================================================================= -->
+    <header class="app-header no-print">
+        <div class="header-glass-bar lg-refract-bar">
+            <!-- Brand Identity -->
+            <div class="brand-cluster">
+                <div class="brand-logo-orb" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 7V5a2 2 0 0 1 2-2h2"/><path d="M16 3h2a2 2 0 0 1 2 2v2"/>
+                        <path d="M20 17v2a2 2 0 0 1-2 2h-2"/><path d="M8 21H6a2 2 0 0 1-2-2v-2"/>
+                        <rect x="7" y="5.5" width="10" height="13" rx="1.6" fill="#ffffff" fill-opacity="0.22" stroke-opacity="0.75"/>
+                        <line x1="3" y1="12" x2="21" y2="12" stroke="#6ee7b7" stroke-width="2.4"/>
+                    </svg>
+                </div>
+                <div class="brand-titles">
+                    <h1>
+                        ScanRinPro
+                        <span class="version-chip">v2.0 AI</span>
+                    </h1>
+                    <p>AI Tự Bắt 4 Điểm A4 • Làm Phẳng Không Méo Chữ • Ghép Hồ Sơ PDF 300/600 DPI</p>
+                </div>
+            </div>
+
+            <!-- Primary Segmented Mode Switcher -->
+            <div class="lg-segmented" role="tablist" aria-label="Chế độ quét tài liệu">
+                <button id="btnModeA4" class="lg-seg-btn active" role="tab" aria-selected="true" onclick="switchAppMode('a4')">
+                    <svg width="16" height="16"><use href="#ico-scan-a4"/></svg>
+                    <span>Quét Tài Liệu A4</span>
+                </button>
+                <button id="btnModeDual" class="lg-seg-btn" role="tab" aria-selected="false" onclick="switchAppMode('dual')">
+                    <svg width="16" height="16"><use href="#ico-dual-card"/></svg>
+                    <span>Ghép 2 Mặt (A4)</span>
+                </button>
+            </div>
+
+            <!-- Right Controls -->
+            <div class="header-actions">
+                <label class="lg-switch-pill desktop-only-ctrl" title="AI tự động bắt 4 đỉnh trang giấy, làm phẳng khử bóng và căn thẳng dòng chữ ngay khi chụp/nạp">
+                    <input type="checkbox" id="toggleAutoScan" checked>
+                    <span class="lg-switch-track"></span>
+                    <span>AI Tự Quét 4 Góc</span>
+                </label>
+
+                <button id="btnOpenQrModal" class="btn btn-sm desktop-only-ctrl" onclick="openQrConnectModal()" title="Quét mã QR để mở trực tiếp trên iPhone hoặc Android qua mạng HTTP">
+                    <svg width="15" height="15"><use href="#ico-qr"/></svg>
+                    <span>Mở Điện Thoại</span>
+                </button>
+
+                <button id="btnDeviceToggle" class="btn btn-sm" onclick="cycleLayoutMode()" title="Tự nhận diện PC / Smartphone (Bấm để chuyển thử bố cục)">
+                    <svg width="15" height="15"><use href="#ico-device"/></svg>
+                    <span id="deviceBadgeLabel">Tự động: PC</span>
+                </button>
+
+                <button id="btnThemeToggle" class="btn btn-icon-only" onclick="toggleGlassTheme()" aria-label="Đổi giao diện Sáng / Tối" title="Đổi giao diện Kính Sáng / Kính Tối">
+                    <svg width="16" height="16"><use href="#ico-theme"/></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- =======================================================================
+         2. MAIN ADAPTIVE WORKSPACE
+         ======================================================================= -->
+    <main class="workspace no-print">
+
+        <!-- ===================================================================
+             MODE 1 (DEFAULT): QUÉT TÀI LIỆU GIẤY A4 THÔNG MINH (AI SMART SCAN)
+             =================================================================== -->
+        <section id="viewA4Mode" class="studio-grid-a4">
+
+            <!-- LEFT STUDIO COLUMN: CAMERA SCAN, ACTIVE A4 INSPECTOR & PAGE GRID -->
+            <div class="col-stack">
+
+                <!-- 1. Hero Smart Dropzone & Mobile/PC Camera Trigger -->
+                <article class="panel-card lg-surface">
+                    <div class="panel-header">
+                        <div class="panel-title">
+                            <span class="step-orb">1</span>
+                            QUÉT TÀI LIỆU GIẤY A4 THÔNG MINH (AI TỰ BẮT 4 GÓC)
+                        </div>
+                        <span class="status-chip loaded" id="a4ModeCountChip">0 trang A4</span>
+                    </div>
+                    <div class="panel-body">
+                        <div id="a4Dropzone" class="a4-hero-dropzone">
+                            <div class="hero-dz-left" onclick="document.getElementById('a4FilesInput').click()" style="cursor:pointer;">
+                                <div class="hero-dz-icon">
+                                    <svg width="26" height="26"><use href="#ico-scan-a4"/></svg>
+                                </div>
+                                <div class="hero-dz-text">
+                                    <h2>Chụp quét A4 trực tiếp hoặc thả nhiều ảnh / PDF / HEIC vào đây</h2>
+                                    <p>AI tự bắt 4 đỉnh trang A4 • Khôi phục tỷ lệ chuẩn không méo chữ • Tự khử bóng làm phẳng nền trắng</p>
+                                </div>
+                            </div>
+                            <div class="hero-dz-actions">
+                                <button id="btnHeroScanCam" class="btn btn-primary" onclick="triggerSmartCamera('a4')">
+                                    <svg width="16" height="16"><use href="#ico-camera-ai"/></svg>
+                                    Quét Camera AI
+                                </button>
+                                <button id="btnHeroAddFiles" class="btn" onclick="document.getElementById('a4FilesInput').click()">
+                                    <svg width="15" height="15"><use href="#ico-upload"/></svg>
+                                    Chọn Ảnh / PDF
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Active Page Precision Stage (Shows selected page with full non-distorting controls) -->
+                        <div id="a4ActiveStagePanel" class="active-a4-stage-wrap hidden">
+                            <div class="toolbar-row" style="justify-content:space-between;">
+                                <div class="panel-title" style="font-size:12.5px;">
+                                    <svg width="15" height="15"><use href="#ico-magic-flat"/></svg>
+                                    <span id="a4ActivePageTitle">Trang 1</span>
+                                </div>
+                                <div class="toolbar-row">
+                                    <button class="btn btn-sm btn-primary" onclick="openSelectedA4CropModal()">
+                                        <svg width="14" height="14"><use href="#ico-crop-quad"/></svg>
+                                        Chỉnh 4 điểm góc
+                                    </button>
+                                    <button class="btn btn-sm btn-cyan" onclick="autoRedetectSelectedA4()" title="Chạy lại AI tự bắt 4 điểm góc A4 và khôi phục tỷ lệ 3D">
+                                        <svg width="14" height="14"><use href="#ico-scan-a4"/></svg>
+                                        AI Bắt 4 Điểm
+                                    </button>
+                                    <button class="btn btn-sm btn-teal" onclick="autoDeskewSelectedA4()" title="Tự căn thẳng hàng các dòng chữ bên trong (độ chính xác 0.05°)">
+                                        <svg width="14" height="14"><use href="#ico-deskew"/></svg>
+                                        Căn Thẳng Chữ
+                                    </button>
+                                    <button class="btn btn-sm" onclick="rotateSelectedA4(-90)" title="Xoay trái 90°">↺ -90°</button>
+                                    <button class="btn btn-sm" onclick="rotateSelectedA4(90)" title="Xoay phải 90°">↻ +90°</button>
+                                    <button class="btn btn-sm" onclick="restoreSelectedA4()" title="Khôi phục ảnh gốc ban đầu">
+                                        <svg width="13" height="13"><use href="#ico-reset"/></svg>
+                                        Gốc
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="active-a4-canvas-box" onclick="openSelectedA4CropModal()" title="Chạm để mở khung kéo 4 góc kèm kính lúp">
+                                <img id="a4ActivePreviewImg" src="" alt="Xem trước trang A4 đã làm phẳng">
+                                <div id="a4AiBadge" class="ai-badge-overlay">
+                                    AI 4 Điểm A4 • Chuẩn 210×297 Không Méo
+                                </div>
+                            </div>
+
+                            <!-- Per-Page Geometry, Filter & Fine Alignment Controls -->
+                            <div class="toolbar-row">
+                                <div class="control-group">
+                                    <span class="control-label">Chuẩn khung:</span>
+                                    <select id="a4PageAspectMode" class="input-select" onchange="onSelectedA4AspectChange(this.value)">
+                                        <option value="a4_auto" selected>Tự nhận diện A4 chuẩn (Không méo)</option>
+                                        <option value="a4_portrait">Khóa chuẩn A4 Dọc (210 × 297 mm)</option>
+                                        <option value="a4_landscape">Khóa chuẩn A4 Ngang (297 × 210 mm)</option>
+                                        <option value="free_3d">Tỷ lệ 3D tự nhiên của giấy</option>
+                                    </select>
+                                </div>
+
+                                <div class="control-group">
+                                    <span class="control-label">Làm phẳng nền:</span>
+                                    <select id="a4PageBgMode" class="input-select" onchange="onSelectedA4FilterChange(this.value)">
+                                        <option value="white_bg" selected>AI Làm phẳng trắng &amp; Khử bóng</option>
+                                        <option value="auto_bright">Màu văn phòng tươi nét</option>
+                                        <option value="bw_clean">Scan trắng đen siêu nét</option>
+                                        <option value="grayscale">Thang xám in Laser</option>
+                                        <option value="original">Màu gốc sau nắn phẳng</option>
+                                    </select>
+                                </div>
+
+                                <div class="control-group ml-auto">
+                                    <span class="control-label">Góc chữ:</span>
+                                    <input type="range" id="a4FineRotSlider" class="slider" style="width:86px;" min="-15" max="15" step="0.05" value="0" oninput="onSelectedA4FineRotate(this.value)">
+                                    <input type="number" id="a4FineRotNum" class="input-num" style="width:76px;" min="-15" max="15" step="0.05" value="0.00" oninput="onSelectedA4FineRotate(this.value)">
+                                    <span class="control-label">°</span>
+                                </div>
+                            </div>
+
+                            <div class="slider-row-grid">
+                                <div class="slider-box">
+                                    <span class="control-label">Độ sáng:</span>
+                                    <input type="range" id="a4BrightSlider" class="slider" min="-50" max="50" step="1" value="0" oninput="onSelectedA4Sliders()">
+                                    <span id="a4BrightVal" class="slider-val" title="Nhấp đúp về 0" ondblclick="resetSelectedA4Slider('brightness')">0</span>
+                                </div>
+                                <div class="slider-box">
+                                    <span class="control-label">Tương phản:</span>
+                                    <input type="range" id="a4ContrastSlider" class="slider" min="-50" max="50" step="1" value="0" oninput="onSelectedA4Sliders()">
+                                    <span id="a4ContrastVal" class="slider-val" title="Nhấp đúp về 0" ondblclick="resetSelectedA4Slider('contrast')">0</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Danh sách toàn bộ các trang A4 trong hồ sơ -->
+                        <div class="toolbar-row" style="justify-content:space-between; padding-top:4px;">
+                            <div class="panel-title" style="font-size:12.5px;">
+                                DANH SÁCH TRANG TRONG HỒ SƠ (<span id="mpCountBadge">0</span> trang)
+                            </div>
+                            <div class="toolbar-row">
+                                <button class="btn btn-sm btn-teal" onclick="cleanAllMultiPages()">
+                                    <svg width="13" height="13"><use href="#ico-magic-flat"/></svg>
+                                    Làm phẳng trắng tất cả
+                                </button>
+                                <button class="btn btn-sm btn-danger-soft" onclick="clearAllMultiPages()">
+                                    <svg width="13" height="13"><use href="#ico-trash"/></svg>
+                                    Xóa hết
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="mpPagesContainer" class="mp-pages-grid"></div>
+                    </div>
+                </article>
+            </div>
+
+            <!-- RIGHT STUDIO COLUMN (SLIDES UP AS LIQUID GLASS BOTTOM SHEET ON MOBILE) -->
+            <aside id="a4InspectorSheet" class="col-stack a4-inspector-sheet">
+                <div class="mobile-sheet-header">
+                    <strong style="font-size:14px;">Cấu hình Xuất PDF &amp; In A4</strong>
+                    <button class="btn btn-sm" onclick="toggleMobileInspectorSheet(false)">Đóng ✕</button>
+                </div>
+
+                <article class="panel-card lg-surface">
+                    <div class="panel-header">
+                        <div class="panel-title">
+                            <svg width="16" height="16"><use href="#ico-pdf"/></svg>
+                            XUẤT HỒ SƠ PDF CHUẨN A4 &amp; IN ẤN
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="config-grid">
+                            <div class="field-row config-full">
+                                <label for="mpOrient">Khổ giấy A4:</label>
+                                <select id="mpOrient" class="input-select">
+                                    <option value="portrait" selected>A4 Dọc chuẩn (210 × 297 mm)</option>
+                                    <option value="landscape">A4 Ngang chuẩn (297 × 210 mm)</option>
+                                    <option value="auto">Tự xoay theo từng trang</option>
+                                </select>
+                            </div>
+
+                            <div class="field-row config-full">
+                                <label for="mpFitMode">Bố cục trang:</label>
+                                <select id="mpFitMode" class="input-select">
+                                    <option value="fit" selected>Chuẩn tỷ lệ gốc (Không bao giờ méo chữ)</option>
+                                    <option value="fill">Phủ kín trang A4 (Không viền)</option>
+                                </select>
+                            </div>
+
+                            <div class="field-row">
+                                <label for="mpMarginMm">Lề trắng A4 (mm):</label>
+                                <input type="number" id="mpMarginMm" class="input-num" value="6" min="0" max="40" step="1">
+                            </div>
+
+                            <div class="field-row">
+                                <label for="mpDpi">Độ nét xuất PDF:</label>
+                                <select id="mpDpi" class="input-select">
+                                    <option value="150">150 DPI (Nhẹ)</option>
+                                    <option value="300" selected>300 DPI (Chuẩn in)</option>
+                                    <option value="600">600 DPI (Siêu nét)</option>
+                                </select>
+                            </div>
+
+                            <div class="field-row config-full">
+                                <label for="mpGlobalBgMode">Chế độ lọc đồng loạt:</label>
+                                <select id="mpGlobalBgMode" class="input-select">
+                                    <option value="white_bg" selected>AI Làm phẳng trắng &amp; Khử bóng</option>
+                                    <option value="auto_bright">Màu văn phòng tươi nét</option>
+                                    <option value="bw_clean">Scan trắng đen siêu nét</option>
+                                    <option value="grayscale">Thang xám in Laser</option>
+                                    <option value="original">Giữ màu gốc</option>
+                                </select>
+                            </div>
+
+                            <div class="config-full">
+                                <button class="btn" style="width:100%;" onclick="applyGlobalFilterToAllMultiPages()">
+                                    <svg width="14" height="14"><use href="#ico-magic-flat"/></svg>
+                                    Áp dụng chế độ lọc này cho toàn bộ trang
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="field-col" style="padding-top:10px; border-top:1px solid var(--lg-border-outer);">
+                            <label for="mpPdfFilename">Tên tệp PDF xuất ra (Tự bỏ dấu gạch dưới _):</label>
+                            <input type="text" id="mpPdfFilename" class="input-text" value="Tai lieu scan A4.pdf" oninput="updateCleanNameHints()">
+                            <div class="clean-filename-hint">
+                                <span>✓ Tệp tải về:</span>
+                                <strong id="mpCleanNamePreview">Tai lieu scan A4.pdf</strong>
+                            </div>
+                        </div>
+
+                        <div class="export-actions-grid" style="margin-top:4px;">
+                            <button id="btnExportA4Pdf" class="btn btn-xl btn-emerald" onclick="exportMultiModePDF()">
+                                <svg width="17" height="17"><use href="#ico-pdf"/></svg>
+                                XUẤT FILE PDF
+                            </button>
+                            <button id="btnPrintA4Multi" class="btn btn-xl btn-primary" onclick="printMultiModeA4()">
+                                <svg width="17" height="17"><use href="#ico-print"/></svg>
+                                IN A4 (1:1)
+                            </button>
+                        </div>
+
+                        <button id="btnShareA4Pdf" class="btn" style="width:100%;" onclick="shareMultiModePDF()">
+                            <svg width="15" height="15"><use href="#ico-share"/></svg>
+                            Chia sẻ nhanh File PDF (Zalo / Mail / Tệp trên Điện thoại)
+                        </button>
+                    </div>
+                </article>
+            </aside>
+        </section>
+
+        <!-- ===================================================================
+             MODE 2: GHÉP 2 MẶT GIẤY TỜ / CCCD CHUẨN MILIMET 1:1 TRÊN A4
+             =================================================================== -->
+        <section id="viewDualMode" class="hidden">
+
+            <!-- Mobile Ergonomic Sub-Tabs (Only shown on Smartphone layout) -->
+            <div class="mobile-dual-subtabs">
+                <div class="lg-segmented">
+                    <button id="mSubFront" class="lg-seg-btn active" onclick="switchMobileDualPane('front')">1. Mặt Trước</button>
+                    <button id="mSubBack" class="lg-seg-btn" onclick="switchMobileDualPane('back')">2. Mặt Sau</button>
+                    <button id="mSubPreview" class="lg-seg-btn" onclick="switchMobileDualPane('preview')">Trang A4 &amp; Xuất</button>
+                </div>
+            </div>
+
+            <div class="studio-grid-dual">
+                <!-- LEFT STACK: FRONT & BACK SLOTS -->
+                <div class="col-stack">
+                    <!-- Quick 2-file Auto Front/Back Classifier Bar -->
+                    <div class="lg-surface" style="padding:10px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                        <div style="font-size:12px; font-weight:700; color:var(--text-secondary);">
+                            Mẹo nhanh: Chọn cùng lúc 2 ảnh để AI tự phân loại Mặt Trước &amp; Mặt Sau
+                        </div>
+                        <button class="btn btn-sm btn-primary" onclick="document.getElementById('quickBatchInput').click()">
+                            <svg width="14" height="14"><use href="#ico-upload"/></svg>
+                            Nạp nhanh 2 ảnh
+                        </button>
+                    </div>
+
+                    <!-- 1. MẶT TRƯỚC -->
+                    <article class="panel-card lg-surface" id="cardPanel_front">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <span class="step-orb">1</span>
+                                MẶT TRƯỚC GIẤY TỜ (AI TỰ BẮT GÓC &amp; LÀM PHẲNG)
+                            </div>
+                            <span id="statusChip_front" class="status-chip">Chưa nạp ảnh</span>
+                        </div>
+                        <div class="panel-body">
+                            <div id="stage_front" class="image-stage active-paste-target" onclick="selectActiveStage('front', event)">
+                                <canvas id="canvas_front" class="stage-canvas"></canvas>
+                                <div id="placeholder_front" class="stage-placeholder">
+                                    <svg width="34" height="34"><use href="#ico-dual-card"/></svg>
+                                    <div class="ph-title">Chạm chọn ảnh/PDF, kéo thả hoặc dán (Ctrl + V)</div>
+                                    <div class="ph-sub">Hỗ trợ JPG, PNG, WebP, ảnh iPhone (HEIC) &amp; PDF</div>
+                                </div>
+                            </div>
+
+                            <div class="toolbar-row">
+                                <button class="btn" onclick="document.getElementById('fileInput_front').click()">
+                                    <svg width="14" height="14"><use href="#ico-upload"/></svg>
+                                    Chọn tệp
+                                </button>
+                                <button class="btn btn-primary" onclick="triggerSmartCamera('front')">
+                                    <svg width="14" height="14"><use href="#ico-camera-ai"/></svg>
+                                    Chụp Camera
+                                </button>
+                                <button id="btnCrop4_front" class="btn btn-cyan" onclick="openCropModal('front')" disabled>
+                                    <svg width="14" height="14"><use href="#ico-crop-quad"/></svg>
+                                    Cắt 4 góc
+                                </button>
+                                <button id="btnTight_front" class="btn btn-teal" onclick="runAutoTightCrop('front')" disabled>
+                                    <svg width="14" height="14"><use href="#ico-scan-a4"/></svg>
+                                    AI Bắt Góc
+                                </button>
+                                <button id="btnDeskew_front" class="btn" onclick="runAutoDeskew('front')" disabled>
+                                    <svg width="14" height="14"><use href="#ico-deskew"/></svg>
+                                    Căn thẳng
+                                </button>
+                                <button id="btnReset_front" class="btn ml-auto" onclick="restoreOriginalCard('front')" disabled>
+                                    <svg width="13" height="13"><use href="#ico-reset"/></svg>
+                                    Gốc
+                                </button>
+                            </div>
+
+                            <div class="toolbar-row">
+                                <div class="control-group">
+                                    <span class="control-label">Xoay:</span>
+                                    <button id="btnRotL_front" class="btn btn-sm" onclick="rotateCard90('front', -90)" disabled>↺ -90°</button>
+                                    <button id="btnRotR_front" class="btn btn-sm" onclick="rotateCard90('front', 90)" disabled>↻ +90°</button>
+                                    <input type="range" id="rotSlider_front" class="slider" style="width:85px;" min="-45" max="45" step="0.1" value="0" oninput="onFineRotateChange('front', this.value)" disabled>
+                                    <input type="number" id="rotNum_front" class="input-num" style="width:58px;" min="-45" max="45" step="0.1" value="0.0" oninput="onFineRotateChange('front', this.value)" disabled>
+                                    <span class="control-label">°</span>
+                                </div>
+                                <div class="control-group ml-auto">
+                                    <span class="control-label">Lọc nền:</span>
+                                    <select id="bgMode_front" class="input-select" onchange="onBgModeChange('front', this.value)">
+                                        <option value="white_bg" selected>AI Phẳng trắng sạch</option>
+                                        <option value="auto_bright">Màu văn phòng tươi</option>
+                                        <option value="original">Màu gốc</option>
+                                        <option value="bw_clean">Trắng đen sắc nét</option>
+                                        <option value="grayscale">Thang xám Laser</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="slider-row-grid">
+                                <div class="slider-box">
+                                    <span class="control-label">Sáng:</span>
+                                    <input type="range" id="brightSlider_front" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('front')" disabled>
+                                    <span id="brightVal_front" class="slider-val" ondblclick="resetSingleSlider('front', 'brightness')">0</span>
+                                </div>
+                                <div class="slider-box">
+                                    <span class="control-label">Tương phản:</span>
+                                    <input type="range" id="contrastSlider_front" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('front')" disabled>
+                                    <span id="contrastVal_front" class="slider-val" ondblclick="resetSingleSlider('front', 'contrast')">0</span>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- 2. MẶT SAU -->
+                    <article class="panel-card lg-surface" id="cardPanel_back">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <span class="step-orb teal">2</span>
+                                MẶT SAU GIẤY TỜ (AI TỰ BẮT GÓC &amp; LÀM PHẲNG)
+                            </div>
+                            <span id="statusChip_back" class="status-chip">Chưa nạp ảnh</span>
+                        </div>
+                        <div class="panel-body">
+                            <div id="stage_back" class="image-stage" onclick="selectActiveStage('back', event)">
+                                <canvas id="canvas_back" class="stage-canvas"></canvas>
+                                <div id="placeholder_back" class="stage-placeholder">
+                                    <svg width="34" height="34"><use href="#ico-dual-card"/></svg>
+                                    <div class="ph-title">Chạm chọn ảnh/PDF, kéo thả hoặc dán (Ctrl + V)</div>
+                                    <div class="ph-sub">Hỗ trợ JPG, PNG, WebP, ảnh iPhone (HEIC) &amp; PDF</div>
+                                </div>
+                            </div>
+
+                            <div class="toolbar-row">
+                                <button class="btn" onclick="document.getElementById('fileInput_back').click()">
+                                    <svg width="14" height="14"><use href="#ico-upload"/></svg>
+                                    Chọn tệp
+                                </button>
+                                <button class="btn btn-primary" onclick="triggerSmartCamera('back')">
+                                    <svg width="14" height="14"><use href="#ico-camera-ai"/></svg>
+                                    Chụp Camera
+                                </button>
+                                <button id="btnCrop4_back" class="btn btn-cyan" onclick="openCropModal('back')" disabled>
+                                    <svg width="14" height="14"><use href="#ico-crop-quad"/></svg>
+                                    Cắt 4 góc
+                                </button>
+                                <button id="btnTight_back" class="btn btn-teal" onclick="runAutoTightCrop('back')" disabled>
+                                    <svg width="14" height="14"><use href="#ico-scan-a4"/></svg>
+                                    AI Bắt Góc
+                                </button>
+                                <button id="btnDeskew_back" class="btn" onclick="runAutoDeskew('back')" disabled>
+                                    <svg width="14" height="14"><use href="#ico-deskew"/></svg>
+                                    Căn thẳng
+                                </button>
+                                <button id="btnReset_back" class="btn ml-auto" onclick="restoreOriginalCard('back')" disabled>
+                                    <svg width="13" height="13"><use href="#ico-reset"/></svg>
+                                    Gốc
+                                </button>
+                            </div>
+
+                            <div class="toolbar-row">
+                                <div class="control-group">
+                                    <span class="control-label">Xoay:</span>
+                                    <button id="btnRotL_back" class="btn btn-sm" onclick="rotateCard90('back', -90)" disabled>↺ -90°</button>
+                                    <button id="btnRotR_back" class="btn btn-sm" onclick="rotateCard90('back', 90)" disabled>↻ +90°</button>
+                                    <input type="range" id="rotSlider_back" class="slider" style="width:85px;" min="-45" max="45" step="0.1" value="0" oninput="onFineRotateChange('back', this.value)" disabled>
+                                    <input type="number" id="rotNum_back" class="input-num" style="width:58px;" min="-45" max="45" step="0.1" value="0.0" oninput="onFineRotateChange('back', this.value)" disabled>
+                                    <span class="control-label">°</span>
+                                </div>
+                                <div class="control-group ml-auto">
+                                    <span class="control-label">Lọc nền:</span>
+                                    <select id="bgMode_back" class="input-select" onchange="onBgModeChange('back', this.value)">
+                                        <option value="white_bg" selected>AI Phẳng trắng sạch</option>
+                                        <option value="auto_bright">Màu văn phòng tươi</option>
+                                        <option value="original">Màu gốc</option>
+                                        <option value="bw_clean">Trắng đen sắc nét</option>
+                                        <option value="grayscale">Thang xám Laser</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="slider-row-grid">
+                                <div class="slider-box">
+                                    <span class="control-label">Sáng:</span>
+                                    <input type="range" id="brightSlider_back" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('back')" disabled>
+                                    <span id="brightVal_back" class="slider-val" ondblclick="resetSingleSlider('back', 'brightness')">0</span>
+                                </div>
+                                <div class="slider-box">
+                                    <span class="control-label">Tương phản:</span>
+                                    <input type="range" id="contrastSlider_back" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('back')" disabled>
+                                    <span id="contrastVal_back" class="slider-val" ondblclick="resetSingleSlider('back', 'contrast')">0</span>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+
+                <!-- RIGHT STACK: REAL-TIME A4 SHEET PREVIEW, MM CONFIG & CLEAN PDF EXPORT -->
+                <div class="col-stack" id="dualRightPane">
+                    <article class="panel-card lg-surface">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <svg width="16" height="16"><use href="#ico-scan-a4"/></svg>
+                                XEM TRƯỚC TRANG IN A4 (CHUẨN MILIMET)
+                            </div>
+                            <button class="btn btn-sm" onclick="swapFrontAndBack()">
+                                <svg width="13" height="13"><use href="#ico-swap"/></svg>
+                                Đảo Trước ↔ Sau
+                            </button>
+                        </div>
+                        <div class="panel-body">
+                            <div class="preview-topbar">
+                                <span id="layoutOrderText" class="preview-desc">Mặt trước (trên) • Mặt sau (dưới)</span>
+                                <div class="lg-segmented">
+                                    <button id="btnOrientPortrait" class="lg-seg-btn active" style="padding:5px 11px; font-size:11.5px;" onclick="setA4Orientation('portrait')">A4 Dọc</button>
+                                    <button id="btnOrientLandscape" class="lg-seg-btn" style="padding:5px 11px; font-size:11.5px;" onclick="setA4Orientation('landscape')">A4 Ngang</button>
+                                </div>
+                            </div>
+
+                            <div class="a4-mat">
+                                <div id="a4PreviewPaper" class="a4-paper-preview portrait"></div>
+                                <div id="a4PreviewCaption" class="a4-caption">
+                                    A4 Dọc • Kích thước: 85.6 × 54.0 mm (Tỷ lệ 100%)
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+
+                    <article class="panel-card lg-surface">
+                        <div class="panel-header">
+                            <div class="panel-title">
+                                <svg width="16" height="16"><use href="#ico-sliders"/></svg>
+                                Kích thước chuẩn 1:1 &amp; Xuất File PDF
+                            </div>
+                        </div>
+                        <div class="panel-body">
+                            <div class="config-grid">
+                                <div class="field-row config-full">
+                                    <label for="cfgPreset">Mẫu kích thước:</label>
+                                    <select id="cfgPreset" class="input-select" onchange="onPresetChange(this.value)">
+                                        <option value="cccd_exact" selected>CCCD chuẩn (85.6 × 53.98 mm)</option>
+                                        <option value="cccd_round">CCCD tròn số (85.6 × 54.0 mm)</option>
+                                        <option value="card_id">Bằng lái / BHYT / ATM (85.6 × 54.0 mm)</option>
+                                        <option value="passport">Hộ chiếu mở đôi (125.0 × 88.0 mm)</option>
+                                        <option value="half_a4">Giấy tờ nửa trang A4 (190.0 × 132.0 mm)</option>
+                                        <option value="full_a4_single">Trang A4 đầy đủ 1 mặt (198.0 × 280.0 mm)</option>
+                                        <option value="custom">Tùy chỉnh tự do</option>
+                                    </select>
+                                </div>
+
+                                <div class="field-row">
+                                    <label for="cfgWidthMm">Rộng (mm):</label>
+                                    <input type="number" id="cfgWidthMm" class="input-num" value="85.6" step="0.01" min="20" max="285" oninput="onDimensionManualInput()">
+                                </div>
+                                <div class="field-row">
+                                    <label for="cfgHeightMm">Cao (mm):</label>
+                                    <input type="number" id="cfgHeightMm" class="input-num" value="53.98" step="0.01" min="20" max="290" oninput="onDimensionManualInput()">
+                                </div>
+
+                                <div class="field-row config-full">
+                                    <label for="cfgScaleSlider">Phóng to / Thu nhỏ (%):</label>
+                                    <input type="range" id="cfgScaleSlider" class="slider" style="flex:1; min-width:80px;" min="50" max="150" step="0.5" value="100" oninput="onScalePercentChange(this.value)">
+                                    <input type="number" id="cfgScaleNum" class="input-num" style="width:66px;" min="50" max="150" step="0.5" value="100.0" oninput="onScalePercentChange(this.value)">
+                                    <span class="control-label">%</span>
+                                </div>
+
+                                <div class="field-row">
+                                    <label for="cfgGapMm">Khoảng cách (mm):</label>
+                                    <input type="number" id="cfgGapMm" class="input-num" value="10.0" step="0.5" min="0" max="100" oninput="onConfigParamChange()">
+                                </div>
+                                <div class="field-row">
+                                    <label for="cfgTopMarginMm">Lề trên (mm):</label>
+                                    <input type="number" id="cfgTopMarginMm" class="input-num" value="22.0" step="0.5" min="0" max="150" oninput="onConfigParamChange()">
+                                </div>
+
+                                <div class="field-row">
+                                    <label for="cfgDpi">Độ nét PDF:</label>
+                                    <select id="cfgDpi" class="input-select" onchange="onConfigParamChange()">
+                                        <option value="150">150 DPI</option>
+                                        <option value="300" selected>300 DPI</option>
+                                        <option value="600">600 DPI</option>
+                                    </select>
+                                </div>
+                                <div class="field-row">
+                                    <label for="cfgMarginPadPct">Nới viền (%):</label>
+                                    <input type="number" id="cfgMarginPadPct" class="input-num" value="1.2" step="0.2" min="0" max="10" oninput="onConfigParamChange()">
+                                </div>
+
+                                <div class="check-options-row config-full">
+                                    <label class="checkbox-label">
+                                        <input type="checkbox" id="cfgRoundedCorners" checked onchange="onConfigParamChange()">
+                                        Bo góc chuẩn thẻ (r = 3.18 mm)
+                                    </label>
+                                    <label class="checkbox-label">
+                                        <input type="checkbox" id="cfgCutGuide" onchange="onConfigParamChange()">
+                                        Viền nét đứt dẫn cắt
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="field-col" style="padding-top:10px; border-top:1px solid var(--lg-border-outer);">
+                                <label for="dualPdfFilename">Tên tệp PDF xuất ra (Không dấu gạch dưới _):</label>
+                                <input type="text" id="dualPdfFilename" class="input-text" value="Giay to scan A4.pdf" oninput="updateCleanNameHints()">
+                                <div class="clean-filename-hint">
+                                    <span>✓ Tệp tải về:</span>
+                                    <strong id="dualCleanNamePreview">Giay to scan A4.pdf</strong>
+                                </div>
+                            </div>
+
+                            <div class="export-actions-grid" style="margin-top:4px;">
+                                <button id="btnExportDualPdf" class="btn btn-xl btn-emerald" onclick="exportDualModePDF()">
+                                    <svg width="17" height="17"><use href="#ico-pdf"/></svg>
+                                    XUẤT FILE PDF
+                                </button>
+                                <button id="btnPrintDual" class="btn btn-xl btn-primary" onclick="printDualModeA4()">
+                                    <svg width="17" height="17"><use href="#ico-print"/></svg>
+                                    IN A4 NGAY
+                                </button>
+                            </div>
+
+                            <button class="btn" style="width:100%;" onclick="shareDualModePDF()">
+                                <svg width="15" height="15"><use href="#ico-share"/></svg>
+                                Chia sẻ nhanh File PDF trên Điện thoại
+                            </button>
+                        </div>
+                    </article>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- =======================================================================
+         3. SMARTPHONE FLOATING LIQUID GLASS BOTTOM DOCK (ANDROID & iOS)
+         ======================================================================= -->
+    <nav id="mobileDock" class="mobile-only-dock no-print" aria-label="Thanh công cụ nhanh trên điện thoại">
+        <button class="dock-item" onclick="mobileDockAddFile()">
+            <svg width="20" height="20"><use href="#ico-upload"/></svg>
+            <span>Thêm tệp</span>
+        </button>
+        <button class="dock-item" onclick="mobileDockOpenSettings()">
+            <svg width="20" height="20"><use href="#ico-sliders"/></svg>
+            <span>Cấu hình</span>
+        </button>
+        <button class="dock-item dock-scan-orb" onclick="mobileDockTriggerScan()">
+            <svg width="23" height="23"><use href="#ico-camera-ai"/></svg>
+            <span>QUÉT AI</span>
+        </button>
+        <button class="dock-item" onclick="mobileDockPrint()">
+            <svg width="20" height="20"><use href="#ico-print"/></svg>
+            <span>In A4</span>
+        </button>
+        <button class="dock-item" onclick="mobileDockExportPdf()">
+            <svg width="20" height="20"><use href="#ico-pdf"/></svg>
+            <span>Xuất PDF</span>
+        </button>
+    </nav>
+
+    <!-- =======================================================================
+         4. MODAL: 4-CORNER AI PERSPECTIVE RECTIFICATION (44px TOUCH + LOUPE)
+         ======================================================================= -->
+    <div id="cropModal" class="modal-backdrop no-print hidden">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <div>
+                    <h3 id="cropModalTitle">Bắt 4 Điểm Góc &amp; Làm Phẳng Không Méo Chữ (Homography Bicubic)</h3>
+                    <p>Kéo 4 điểm tròn vào 4 đỉnh trang giấy A4 — Kính lúp tự né ngón tay giúp đặt chuẩn từng pixel</p>
+                </div>
+                <button class="btn btn-icon-only" onclick="closeCropModal()" aria-label="Đóng">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="crop-modal-grid">
+                    <div class="crop-canvas-stage" id="cropStageArea">
+                        <div class="crop-canvas-wrapper" id="cropCanvasWrapper">
+                            <canvas id="cropSourceCanvas"></canvas>
+                            <svg id="cropSvgOverlay">
+                                <polygon id="cropPoly" points="0,0 100,0 100,100 0,100" fill="rgba(16,185,129,0.16)" stroke="#10b981" stroke-width="2.5"></polygon>
+                            </svg>
+                            <div id="cHandle_0" class="corner-handle" data-idx="0" data-label="1"></div>
+                            <div id="cHandle_1" class="corner-handle" data-idx="1" data-label="2"></div>
+                            <div id="cHandle_2" class="corner-handle" data-idx="2" data-label="3"></div>
+                            <div id="cHandle_3" class="corner-handle" data-idx="3" data-label="4"></div>
+                        </div>
+                        <div id="cropLoupe" class="crop-loupe">
+                            <canvas id="cropLoupeCanvas" width="124" height="124"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="crop-side-panel">
+                        <div class="crop-preview-box">
+                            <div style="font-size:12px; font-weight:800; color:var(--text-primary); margin-bottom:8px;">
+                                Kết quả làm phẳng bảo toàn tỷ lệ:
+                            </div>
+                            <canvas id="cropLivePreviewCanvas" width="360" height="509"></canvas>
+                        </div>
+
+                        <div class="crop-preview-box" style="display:flex; flex-direction:column; gap:9px;">
+                            <div class="field-col" id="cropAspectRow">
+                                <label for="cropModalAspectSelect">Chống méo nội dung:</label>
+                                <select id="cropModalAspectSelect" class="input-select" onchange="renderCropLivePreview()">
+                                    <option value="a4_auto" selected>Tự khôi phục chuẩn A4 (1 : √2)</option>
+                                    <option value="a4_portrait">Khóa A4 Dọc (210 × 297 mm)</option>
+                                    <option value="a4_landscape">Khóa A4 Ngang (297 × 210 mm)</option>
+                                    <option value="free_3d">Tỷ lệ 3D tự nhiên của giấy</option>
+                                </select>
+                            </div>
+
+                            <button class="btn btn-cyan" onclick="autoDetectCornersInModal()">
+                                <svg width="15" height="15"><use href="#ico-scan-a4"/></svg>
+                                AI Tự Bắt 4 Điểm Trang Giấy
+                            </button>
+                            <button class="btn" onclick="setFullCornersInModal()">
+                                Chọn toàn bộ khung ảnh
+                            </button>
+                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                                <button class="btn" onclick="rotateCropModalSource(-90)">↺ Xoay trái 90°</button>
+                                <button class="btn" onclick="rotateCropModalSource(90)">↻ Xoay phải 90°</button>
+                            </div>
+                        </div>
+
+                        <button class="btn btn-xl btn-emerald" onclick="applyCropModalResult()">
+                            ✓ Áp dụng làm phẳng &amp; Căn chữ
+                        </button>
+                        <button class="btn" onclick="closeCropModal()">Hủy bỏ</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+         5. MODAL: LIVE AI CAMERA VIEWFINDER + HTTP NATIVE HD CAMERA BRIDGE
+         ======================================================================= -->
+    <div id="cameraModal" class="modal-backdrop no-print hidden">
+        <div class="modal-dialog" style="max-width:740px;">
+            <div class="modal-header">
+                <div>
+                    <h3 id="cameraModalTitle">Quét Tài Liệu Trực Tiếp — AI Tự Bắt 4 Điểm A4</h3>
+                    <p>Đặt tờ giấy A4 vào khung hình, giữ yên 1 giây để AI tự chụp hoặc bấm nút Chụp ngay</p>
+                </div>
+                <button class="btn btn-icon-only" onclick="closeCameraModal()" aria-label="Đóng">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="camera-video-wrap">
+                    <video id="cameraVideo" autoplay playsinline muted></video>
+                    <canvas id="cameraAiOverlay"></canvas>
+                    <div id="cameraHudStatus" class="camera-hud-badge">Đang tìm 4 góc trang giấy A4...</div>
+                </div>
+
+                <div id="cameraErrorMsg" class="hidden" style="margin-top:12px; padding:12px 14px; border-radius:12px; background:var(--accent-blue-soft); color:var(--text-primary); border:1px solid var(--lg-border-outer); font-size:12.5px; line-height:1.5;">
+                </div>
+
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:14px; flex-wrap:wrap;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <button class="btn btn-sm" onclick="switchCameraFacing()">⇄ Đổi Camera</button>
+                        <button class="btn btn-sm btn-cyan" onclick="openNativeHdCameraFromModal()" title="Mở ứng dụng Camera gốc độ phân giải cao nhất của iPhone / Android">
+                            <svg width="14" height="14"><use href="#ico-camera-ai"/></svg>
+                            Mở Camera Gốc HD (iOS/Android)
+                        </button>
+                        <label class="lg-switch-pill" style="padding:4px 9px;">
+                            <input type="checkbox" id="toggleAutoShutter" checked>
+                            <span class="lg-switch-track"></span>
+                            <span>Tự chụp khi bắt 4 góc</span>
+                        </label>
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button class="btn" onclick="closeCameraModal()">Đóng</button>
+                        <button id="btnCaptureFrame" class="btn btn-primary" style="padding:9px 18px; font-weight:800;" onclick="captureCameraFrame()">
+                            <svg width="16" height="16"><use href="#ico-camera-ai"/></svg>
+                            Chụp &amp; Làm Phẳng
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+         6. MODAL: MỞ NHANH TRÊN ĐIỆN THOẠI ANDROID & iOS QUA MẠNG HTTP (QR)
+         ======================================================================= -->
+    <div id="qrModal" class="modal-backdrop no-print hidden">
+        <div class="modal-dialog" style="max-width:460px;">
+            <div class="modal-header">
+                <div>
+                    <h3>Mở ScanRinPro trên Điện thoại (Android &amp; iOS)</h3>
+                    <p>Quét mã QR hoặc mở đường dẫn HTTP cùng mạng Wi-Fi / LAN</p>
+                </div>
+                <button class="btn btn-icon-only" onclick="closeQrConnectModal()" aria-label="Đóng">✕</button>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; align-items:center; gap:14px; text-align:center;">
+                <div id="qrSvgContainer" style="background:#ffffff; padding:14px; border-radius:18px; box-shadow:var(--shadow-glass);"></div>
+                <div id="qrUrlList" style="width:100%; display:flex; flex-direction:column; gap:7px;"></div>
+                <p style="font-size:12px; color:var(--text-muted);">
+                    Trên iPhone &amp; Android, giao diện tự động chuyển sang <strong>Mobile Liquid Glass App</strong> và hỗ trợ chụp Camera gốc độ phân giải cao trực tiếp trên nền HTTP.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+         7. BOTTOM STATUS BAR & COPYRIGHT
+         ======================================================================= -->
+    <footer class="status-bar no-print">
+        <div class="status-left">
+            <span id="statusDot" class="status-dot"></span>
+            <span id="statusText">Sẵn sàng — AI tự bắt 4 điểm trang A4, làm phẳng không méo chữ, hỗ trợ JPG, PNG, WebP, HEIC (iPhone), PDF &amp; Ctrl+V.</span>
+        </div>
+        <div class="status-copyright">
+            ScanRinPro v2.0 • copyright by Tiến Phạm - Ban QLDA ĐTXD công trình Nông Nghiệp - Thành Phố Đồng Nai.
+        </div>
+    </footer>
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toastEl" class="toast no-print">
+        <span id="toastText">Thông báo</span>
+    </div>
+
+    <!-- CORE VISION AI + APPLICATION CONTROLLER -->
+    <script src="./js/vision-ai.js"></script>
+    <script src="./js/app.js"></script>
+</body>
+</html>

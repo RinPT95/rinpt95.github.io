@@ -1,0 +1,2651 @@
+/**
+ * ScanRinPro v2.0.0 — Main Application Controller
+ * [LOCKED & VERIFIED] Adaptive PC Studio & Smartphone (Android/iOS) HTTP Engine
+ *
+ * Modules:
+ * 1. Adaptive Device Detector (PC Full Studio vs Mobile Liquid Glass App Shell)
+ * 2. Multi-Format High-DPI Decoder (JPG, PNG, WebP, iPhone HEIC/HEIF, Multi-Page PDF)
+ * 3. Mode 1 (Default): Smart A4 Document Scanner (AI 4-Corner + 3D Non-Distorting Dewarp + 2D Shadow Flatten + 0.05° Text Deskew)
+ * 4. Mode 2: 2-Sided Document / CCCD 1:1 Millimeter Composer on A4
+ * 5. Dual-Path Mobile Camera over HTTP (Live AI Quad Viewfinder + Zero-Block Native OS HD Camera Bridge)
+ * 6. Touch-Ergonomic 4-Corner Crop Modal (44px Handles + Thumb-Avoiding Crosshair Loupe)
+ * 7. Clean Space-Named PDF Exporter (0% '_' underscores) + Mobile Web Share API + Exact 1:1 Print
+ * 8. Self-Contained ISO/IEC 18004 SVG QR Code Generator for instant Mobile HTTP LAN access
+ */
+(function () {
+    'use strict';
+
+    if (window.pdfjsLib) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+            'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const APP_VERSION = '2.0.0';
+
+    const PRESETS = {
+        cccd_exact:     { w: 85.6,  h: 53.98, rounded: true  },
+        cccd_round:     { w: 85.6,  h: 54.0,  rounded: true  },
+        card_id:        { w: 85.6,  h: 54.0,  rounded: true  },
+        passport:       { w: 125.0, h: 88.0,  rounded: false },
+        half_a4:        { w: 190.0, h: 132.0, rounded: false },
+        full_a4_single: { w: 198.0, h: 280.0, rounded: false },
+        custom:         null
+    };
+
+    function createEmptyDualSlot() {
+        return {
+            originalCanvas: null,
+            rawCanvas: null,
+            warpedCanvas: null,
+            processedCanvas: null,
+            finalDataUrl: null,
+            corners: null,
+            fineRotate: 0,
+            bgMode: 'white_bg',
+            brightness: 0,
+            contrast: 0,
+            filename: ''
+        };
+    }
+
+    const appState = {
+        version: APP_VERSION,
+        mode: 'a4',                   // 'a4' (Default Smart A4 Scan) | 'dual' (2-Sided A4)
+        theme: 'light',               // 'light' | 'dark'
+        layoutOverride: 'auto',       // 'auto' | 'desktop' | 'mobile'
+        device: {
+            platform: 'desktop',      // 'ios' | 'android' | 'desktop'
+            effectiveLayout: 'desktop',
+            hasSecureCamera: false,
+            supportsWebShareFiles: false
+        },
+        mobileDualPane: 'front',      // 'front' | 'back' | 'preview'
+
+        // Mode 1: Smart A4 Document Pages
+        multiPages: [],
+        selectedPageId: null,
+
+        // Mode 2: Dual-Side Document / ID Card Composer
+        activeStage: 'front',
+        orientation: 'portrait',
+        front: createEmptyDualSlot(),
+        back: createEmptyDualSlot(),
+        config: {
+            preset: 'cccd_exact',
+            widthMm: 85.6,
+            heightMm: 53.98,
+            scalePct: 100.0,
+            gapMm: 10.0,
+            topMarginMm: 22.0,
+            dpi: 300,
+            marginPadPct: 1.2,
+            roundedCorners: true,
+            cutGuide: false
+        },
+
+        // 4-Corner Crop Modal Context
+        cropTarget: null,             // { type: 'a4', id } | { type: 'dual', side }
+        cropDragIdx: -1,
+
+        // Live AI Camera Context
+        cameraTarget: 'a4',           // 'a4' | 'front' | 'back'
+        cameraStream: null,
+        cameraFacing: 'environment',
+        cameraAiTimer: null,
+        cameraStableFrames: 0,
+        cameraLastQuad: null
+    };
+
+    window.appState = appState;
+
+    /* =========================================================================
+       1. ADAPTIVE DEVICE DETECTION (PC FULL STUDIO vs SMARTPHONE APP SHELL)
+       ========================================================================= */
+
+    function detectDeviceProfile() {
+        const ua = navigator.userAgent || '';
+        const isAndroid = /Android/i.test(ua);
+        const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const platform = isIOS ? 'ios' : (isAndroid ? 'android' : 'desktop');
+
+        const isNarrowViewport = window.innerWidth <= 860;
+        const isCoarseTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+
+        let autoLayout = 'desktop';
+        if (platform === 'ios' || platform === 'android' || isNarrowViewport || (isCoarseTouch && window.innerWidth <= 1024)) {
+            autoLayout = 'mobile';
+        }
+
+        const effectiveLayout = appState.layoutOverride === 'auto' ? autoLayout : appState.layoutOverride;
+        const hasSecureCamera = Boolean(
+            window.isSecureContext &&
+            navigator.mediaDevices &&
+            typeof navigator.mediaDevices.getUserMedia === 'function'
+        );
+
+        let supportsWebShareFiles = false;
+        try {
+            if (navigator.canShare && typeof File !== 'undefined') {
+                const probe = new File([new Uint8Array([37, 80, 68, 70])], 'probe.pdf', { type: 'application/pdf' });
+                supportsWebShareFiles = navigator.canShare({ files: [probe] });
+            }
+        } catch (_) {
+            supportsWebShareFiles = false;
+        }
+
+        appState.device = {
+            platform,
+            effectiveLayout,
+            hasSecureCamera,
+            supportsWebShareFiles
+        };
+
+        document.documentElement.setAttribute('data-layout', effectiveLayout);
+        document.documentElement.setAttribute('data-platform', platform);
+
+        const badge = document.getElementById('deviceBadgeLabel');
+        if (badge) {
+            const mobileLabel = platform === 'ios' ? 'iOS' : (platform === 'android' ? 'Android' : 'Mobile');
+            if (appState.layoutOverride === 'auto') {
+                badge.textContent = `Tự động: ${effectiveLayout === 'mobile' ? mobileLabel : 'PC Studio'}`;
+            } else {
+                badge.textContent = `Giao diện: ${effectiveLayout === 'mobile' ? 'Điện thoại' : 'PC Full'}`;
+            }
+        }
+
+        syncMobileDualPaneVisibility();
+    }
+
+    function cycleLayoutMode() {
+        const order = ['auto', 'mobile', 'desktop'];
+        const nextIdx = (order.indexOf(appState.layoutOverride) + 1) % order.length;
+        appState.layoutOverride = order[nextIdx];
+        detectDeviceProfile();
+        const label = appState.layoutOverride === 'auto'
+            ? 'Tự động nhận diện thiết bị'
+            : (appState.layoutOverride === 'mobile' ? 'Giao diện Điện thoại (Mobile App)' : 'Giao diện Máy tính (PC Full Studio)');
+        showToast(label);
+    }
+
+    function toggleGlassTheme() {
+        appState.theme = appState.theme === 'light' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', appState.theme);
+        try { localStorage.setItem('scanrinpro_theme', appState.theme); } catch (_) {}
+        showToast(appState.theme === 'dark' ? 'Đã bật giao diện Dark Liquid Glass' : 'Đã bật giao diện Crystal Light Glass');
+    }
+
+    function switchMobileDualPane(pane) {
+        appState.mobileDualPane = pane;
+        ['Front', 'Back', 'Preview'].forEach(k => {
+            const btn = document.getElementById('mSub' + k);
+            if (btn) btn.classList.toggle('active', k.toLowerCase() === pane);
+        });
+        syncMobileDualPaneVisibility();
+    }
+
+    function syncMobileDualPaneVisibility() {
+        const frontEl = document.getElementById('cardPanel_front');
+        const backEl = document.getElementById('cardPanel_back');
+        const rightEl = document.getElementById('dualRightPane');
+        if (!frontEl || !backEl || !rightEl) return;
+
+        if (appState.device.effectiveLayout !== 'mobile') {
+            frontEl.removeAttribute('data-mobile-pane');
+            backEl.removeAttribute('data-mobile-pane');
+            rightEl.removeAttribute('data-mobile-pane');
+            return;
+        }
+
+        frontEl.setAttribute('data-mobile-pane', appState.mobileDualPane === 'front' ? 'visible' : 'hidden');
+        backEl.setAttribute('data-mobile-pane', appState.mobileDualPane === 'back' ? 'visible' : 'hidden');
+        rightEl.setAttribute('data-mobile-pane', appState.mobileDualPane === 'preview' ? 'visible' : 'hidden');
+    }
+
+    function toggleMobileInspectorSheet(forceOpen) {
+        const sheet = document.getElementById('a4InspectorSheet');
+        if (!sheet) return;
+        const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : !sheet.classList.contains('sheet-open');
+        sheet.classList.toggle('sheet-open', shouldOpen);
+    }
+
+    /* =========================================================================
+       2. STATUS FEEDBACK, MODE SWITCHING & CLEAN FILENAME LIVE PREVIEW
+       ========================================================================= */
+
+    function setStatus(message, type = 'ready') {
+        const txt = document.getElementById('statusText');
+        const dot = document.getElementById('statusDot');
+        if (txt) txt.textContent = message;
+        if (dot) dot.className = 'status-dot' + (type === 'busy' ? ' busy' : type === 'error' ? ' error' : '');
+    }
+
+    function showToast(message) {
+        const el = document.getElementById('toastEl');
+        const tx = document.getElementById('toastText');
+        if (!el || !tx) return;
+        tx.textContent = message;
+        el.classList.add('show');
+        clearTimeout(window._srpToastTimer);
+        window._srpToastTimer = setTimeout(() => el.classList.remove('show'), 2900);
+    }
+
+    function updateCleanNameHints(sanitizeInputInPlace = false) {
+        const mpIn = document.getElementById('mpPdfFilename');
+        const mpPrev = document.getElementById('mpCleanNamePreview');
+        if (mpIn && mpPrev) {
+            const cleanMp = VisionAI.formatCleanPdfFilename(mpIn.value, 'Tai lieu scan A4');
+            mpPrev.textContent = cleanMp;
+            if (sanitizeInputInPlace) mpIn.value = cleanMp;
+        }
+
+        const dualIn = document.getElementById('dualPdfFilename');
+        const dualPrev = document.getElementById('dualCleanNamePreview');
+        if (dualIn && dualPrev) {
+            const cleanDual = VisionAI.formatCleanPdfFilename(dualIn.value, 'Giay to scan A4');
+            dualPrev.textContent = cleanDual;
+            if (sanitizeInputInPlace) dualIn.value = cleanDual;
+        }
+    }
+
+    function switchAppMode(mode) {
+        appState.mode = mode;
+        const isA4 = mode === 'a4';
+        document.getElementById('btnModeA4').classList.toggle('active', isA4);
+        document.getElementById('btnModeA4').setAttribute('aria-selected', String(isA4));
+        document.getElementById('btnModeDual').classList.toggle('active', !isA4);
+        document.getElementById('btnModeDual').setAttribute('aria-selected', String(!isA4));
+
+        document.getElementById('viewA4Mode').classList.toggle('hidden', !isA4);
+        document.getElementById('viewDualMode').classList.toggle('hidden', isA4);
+        toggleMobileInspectorSheet(false);
+
+        if (isA4) {
+            const mpOrient = document.getElementById('mpOrient').value;
+            updateDynamicPrintPageStyle(mpOrient === 'landscape' ? 'landscape' : 'portrait');
+            setStatus('Chế độ Quét Tài Liệu A4 Thông Minh — AI tự bắt 4 điểm góc, khôi phục tỷ lệ A4 không méo chữ.');
+        } else {
+            updateDynamicPrintPageStyle(appState.orientation);
+            renderA4PreviewAndPrintDom();
+            syncMobileDualPaneVisibility();
+            setStatus('Chế độ Ghép 2 Mặt Giấy Tờ / CCCD trên A4 — Chuẩn tỷ lệ thực 1:1 milimet.');
+        }
+    }
+
+    /* =========================================================================
+       3. MULTI-FORMAT HIGH-DPI DECODER (JPG, PNG, WEBP, iPHONE HEIC, PDF)
+       ========================================================================= */
+
+    function getMaxWorkingPixels() {
+        // Protect iOS WebKit canvas memory ceiling while preserving true 300 DPI A4 sharpness
+        return appState.device.platform === 'ios' ? 2560 : 3100;
+    }
+
+    async function decodeFileToCanvases(file, allPages = true) {
+        const ext = ((file.name || '').split('.').pop() || '').toLowerCase();
+        let blob = file;
+
+        if (ext === 'heic' || ext === 'heif' || file.type === 'image/heic' || file.type === 'image/heif') {
+            setStatus(`Đang giải mã ảnh iPhone HEIC (${file.name})...`, 'busy');
+            if (typeof heic2any === 'undefined') {
+                throw new Error('Thư viện đọc HEIC chưa sẵn sàng.');
+            }
+            const converted = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.95 });
+            blob = Array.isArray(converted) ? converted[0] : converted;
+        }
+
+        if (ext === 'pdf' || file.type === 'application/pdf') {
+            setStatus(`Đang tách trang PDF độ nét cao (${file.name})...`, 'busy');
+            if (typeof pdfjsLib === 'undefined') {
+                throw new Error('Thư viện đọc PDF chưa sẵn sàng.');
+            }
+            const arrBuf = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrBuf }).promise;
+            const total = allPages ? pdf.numPages : 1;
+            const results = [];
+
+            for (let p = 1; p <= total; p++) {
+                const page = await pdf.getPage(p);
+                const viewport = page.getViewport({ scale: 2.8 });
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(viewport.width);
+                canvas.height = Math.round(viewport.height);
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                await page.render({ canvasContext: ctx, viewport }).promise;
+                results.push({
+                    canvas,
+                    name: total > 1 ? `${file.name} - Trang ${p}` : file.name,
+                    isFromPdf: true
+                });
+            }
+            return results;
+        }
+
+        return new Promise((resolve, reject) => {
+            const url = URL.createObjectURL(blob);
+            const img = new Image();
+            img.onload = () => {
+                URL.revokeObjectURL(url);
+                let w = img.naturalWidth || img.width;
+                let h = img.naturalHeight || img.height;
+                const maxDim = getMaxWorkingPixels();
+                if (w > maxDim || h > maxDim) {
+                    const ratio = Math.min(maxDim / w, maxDim / h);
+                    w = Math.round(w * ratio);
+                    h = Math.round(h * ratio);
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(img, 0, 0, w, h);
+                resolve([{ canvas, name: file.name || 'Trang quet Camera.jpg', isFromPdf: false }]);
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                reject(new Error('Không thể giải mã tệp hình ảnh này.'));
+            };
+            img.src = url;
+        });
+    }
+
+    function cloneCanvas(src) {
+        const c = document.createElement('canvas');
+        c.width = src.width;
+        c.height = src.height;
+        c.getContext('2d').drawImage(src, 0, 0);
+        return c;
+    }
+
+    function rotateCanvas90(src, angleDeg) {
+        const c = document.createElement('canvas');
+        c.width = src.height;
+        c.height = src.width;
+        const ctx = c.getContext('2d');
+        ctx.translate(c.width * 0.5, c.height * 0.5);
+        ctx.rotate((angleDeg * Math.PI) / 180);
+        ctx.drawImage(src, -src.width * 0.5, -src.height * 0.5);
+        return c;
+    }
+
+    /* =========================================================================
+       4. MODE 1: SMART A4 DOCUMENT SCANNER (AI 4-POINT + NON-DISTORTING FLATTEN)
+       ========================================================================= */
+
+    function setupA4Dropzone() {
+        const dz = document.getElementById('a4Dropzone');
+        if (!dz) return;
+        dz.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dz.classList.add('drag-over');
+        });
+        dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+        dz.addEventListener('drop', async (e) => {
+            e.preventDefault();
+            dz.classList.remove('drag-over');
+            const files = Array.from(e.dataTransfer.files || []);
+            if (files.length) await ingestA4Files(files);
+        });
+    }
+
+    async function handleA4FilesUpload(event) {
+        const files = Array.from(event.target.files || []);
+        if (files.length) await ingestA4Files(files);
+        event.target.value = '';
+    }
+
+    async function ingestA4Files(files) {
+        setStatus(`AI đang quét, bắt 4 điểm góc và làm phẳng ${files.length} tệp...`, 'busy');
+        let added = 0;
+        let firstBaseName = '';
+
+        for (const file of files) {
+            try {
+                if (!firstBaseName && file.name) {
+                    firstBaseName = file.name.replace(/\.[^.]+$/, '');
+                }
+                const decodedPages = await decodeFileToCanvases(file, true);
+                for (const item of decodedPages) {
+                    addA4ScannedPage(item.canvas, item.name, item.isFromPdf);
+                    added++;
+                }
+            } catch (err) {
+                console.error(err);
+                showToast('Lỗi đọc tệp: ' + err.message);
+            }
+        }
+
+        // Auto-suggest clean space-separated PDF filename from first uploaded document if still default
+        const mpNameInput = document.getElementById('mpPdfFilename');
+        if (added > 0 && firstBaseName && mpNameInput && mpNameInput.value === 'Tai lieu scan A4.pdf') {
+            const suggested = VisionAI.formatCleanPdfFilename(firstBaseName, 'Tai lieu scan A4');
+            if (!/^IMG\s|^DSC|^image|^Trang quet/i.test(suggested)) {
+                mpNameInput.value = suggested;
+                updateCleanNameHints(true);
+            }
+        }
+
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+
+        if (added > 0) {
+            setStatus(`Đã quét & tự làm phẳng thành công ${added} trang tài liệu A4.`);
+            showToast(`AI đã quét & làm phẳng ${added} trang!`);
+        }
+    }
+
+    function addA4ScannedPage(canvas, name, isFromPdf = false) {
+        const autoScan = document.getElementById('toggleAutoScan').checked;
+        const globalBg = document.getElementById('mpGlobalBgMode').value || 'white_bg';
+        const maxEdge = getMaxWorkingPixels();
+
+        const raw = cloneCanvas(canvas);
+        let corners;
+        let confidence = 0;
+        let paperType = 'a4';
+        let aspectMode = 'a4_auto';
+
+        if (autoScan && !isFromPdf) {
+            const aiRes = VisionAI.detectDocumentQuadCanvas(raw, { padPct: -0.7, modeHint: 'a4_auto' });
+            corners = aiRes.corners;
+            confidence = aiRes.confidence;
+            paperType = aiRes.detectedPaperType;
+        } else {
+            corners = [
+                { x: 0, y: 0 },
+                { x: raw.width - 1, y: 0 },
+                { x: raw.width - 1, y: raw.height - 1 },
+                { x: 0, y: raw.height - 1 }
+            ];
+            confidence = isFromPdf ? 1.0 : 0.0;
+        }
+
+        const pageObj = {
+            id: 'a4_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+            name: (name || 'Trang A4').replace(/_+/g, ' '),
+            originalCanvas: cloneCanvas(raw),
+            rawCanvas: raw,
+            warpedCanvas: null,
+            processedCanvas: null,
+            dataUrl: '',
+            corners,
+            aiConfidence: confidence,
+            paperType,
+            aspectMode,
+            fineRotate: 0,
+            bgMode: autoScan ? globalBg : 'original',
+            brightness: 0,
+            contrast: 0,
+            maxEdge
+        };
+
+        warpAndDeskewA4Page(pageObj, autoScan && !isFromPdf);
+        reprocessA4PageEnhancement(pageObj);
+
+        appState.multiPages.push(pageObj);
+        appState.selectedPageId = pageObj.id;
+        return pageObj;
+    }
+
+    function warpAndDeskewA4Page(pageObj, runAutoContentDeskew = false) {
+        const hint = pageObj.aspectMode === 'free_3d' ? 'freeform' : pageObj.aspectMode;
+        const aspectInfo = VisionAI.recover3DAspectRatio(
+            pageObj.corners,
+            pageObj.rawCanvas.width,
+            pageObj.rawCanvas.height,
+            hint,
+            pageObj.maxEdge || getMaxWorkingPixels()
+        );
+
+        pageObj.paperType = aspectInfo.paperType;
+        pageObj.warpedCanvas = VisionAI.warpPerspectiveCanvas(
+            pageObj.rawCanvas,
+            pageObj.corners,
+            aspectInfo.targetW,
+            aspectInfo.targetH,
+            true // Catmull-Rom Bicubic sharp text preservation
+        );
+
+        if (runAutoContentDeskew) {
+            pageObj.fineRotate = VisionAI.detectTextDeskewCanvas(pageObj.warpedCanvas, 5.5);
+        }
+    }
+
+    function reprocessA4PageEnhancement(pageObj) {
+        pageObj.processedCanvas = VisionAI.enhanceDocumentCanvas(pageObj.warpedCanvas, {
+            fineRotate: pageObj.fineRotate,
+            bgMode: pageObj.bgMode,
+            brightness: pageObj.brightness,
+            contrast: pageObj.contrast
+        });
+        pageObj.dataUrl = pageObj.processedCanvas.toDataURL('image/jpeg', 0.93);
+    }
+
+    function getSelectedA4Page() {
+        if (!appState.multiPages.length) return null;
+        let found = appState.multiPages.find(p => p.id === appState.selectedPageId);
+        if (!found) {
+            found = appState.multiPages[0];
+            appState.selectedPageId = found.id;
+        }
+        return found;
+    }
+
+    function selectA4Page(id) {
+        appState.selectedPageId = id;
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+    }
+
+    function syncActiveA4StageUI() {
+        const panel = document.getElementById('a4ActiveStagePanel');
+        const chip = document.getElementById('a4ModeCountChip');
+        const count = appState.multiPages.length;
+        if (chip) chip.textContent = `${count} trang A4`;
+
+        const page = getSelectedA4Page();
+        if (!page) {
+            if (panel) panel.classList.add('hidden');
+            return;
+        }
+
+        panel.classList.remove('hidden');
+        const idx = appState.multiPages.indexOf(page) + 1;
+        document.getElementById('a4ActivePageTitle').textContent = `Trang ${idx}/${count} — ${page.name}`;
+        document.getElementById('a4ActivePreviewImg').src = page.dataUrl;
+
+        const w = page.processedCanvas.width;
+        const h = page.processedCanvas.height;
+        const isStdA4 = page.paperType === 'a4';
+        const skewTxt = Math.abs(page.fineRotate) > 0.04 ? ` • Căn chữ ${page.fineRotate > 0 ? '+' : ''}${page.fineRotate}°` : '';
+        const aiTxt = page.aiConfidence > 0.35
+            ? `AI Bắt 4 Điểm (${Math.round(page.aiConfidence * 100)}%)`
+            : 'Khung trang đầy đủ';
+        document.getElementById('a4AiBadge').textContent =
+            `${aiTxt} • ${isStdA4 ? 'Chuẩn A4 Không Méo' : 'Tỷ lệ 3D chuẩn'} (${w}×${h}px)${skewTxt}`;
+
+        document.getElementById('a4PageAspectMode').value = page.aspectMode;
+        document.getElementById('a4PageBgMode').value = page.bgMode;
+        document.getElementById('a4FineRotSlider').value = page.fineRotate;
+        document.getElementById('a4FineRotNum').value = Number(page.fineRotate).toFixed(2);
+        document.getElementById('a4BrightSlider').value = page.brightness;
+        document.getElementById('a4BrightVal').textContent = page.brightness;
+        document.getElementById('a4ContrastSlider').value = page.contrast;
+        document.getElementById('a4ContrastVal').textContent = page.contrast;
+    }
+
+    function openSelectedA4CropModal() {
+        const page = getSelectedA4Page();
+        if (page) openMultiPageCropModal(page.id);
+    }
+
+    function autoRedetectSelectedA4() {
+        const page = getSelectedA4Page();
+        if (!page) return;
+        const aiRes = VisionAI.detectDocumentQuadCanvas(page.rawCanvas, { padPct: -0.7, modeHint: page.aspectMode });
+        page.corners = aiRes.corners;
+        page.aiConfidence = aiRes.confidence;
+        warpAndDeskewA4Page(page, true);
+        reprocessA4PageEnhancement(page);
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+        showToast('AI đã bắt lại 4 điểm góc & làm phẳng trang A4!');
+    }
+
+    function autoDeskewSelectedA4() {
+        const page = getSelectedA4Page();
+        if (!page) return;
+        page.fineRotate = VisionAI.detectTextDeskewCanvas(page.warpedCanvas, 8.0);
+        reprocessA4PageEnhancement(page);
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+        showToast(`Đã căn thẳng hàng dòng chữ (${page.fineRotate > 0 ? '+' : ''}${page.fineRotate}°)`);
+    }
+
+    function rotateSelectedA4(deg) {
+        const page = getSelectedA4Page();
+        if (page) rotateMultiPage(page.id, deg);
+    }
+
+    function restoreSelectedA4() {
+        const page = getSelectedA4Page();
+        if (!page) return;
+        page.rawCanvas = cloneCanvas(page.originalCanvas);
+        page.corners = [
+            { x: 0, y: 0 },
+            { x: page.rawCanvas.width - 1, y: 0 },
+            { x: page.rawCanvas.width - 1, y: page.rawCanvas.height - 1 },
+            { x: 0, y: page.rawCanvas.height - 1 }
+        ];
+        page.fineRotate = 0;
+        page.brightness = 0;
+        page.contrast = 0;
+        page.bgMode = 'original';
+        page.aiConfidence = 0;
+        warpAndDeskewA4Page(page, false);
+        reprocessA4PageEnhancement(page);
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+        showToast('Đã khôi phục ảnh gốc của trang!');
+    }
+
+    function onSelectedA4AspectChange(mode) {
+        const page = getSelectedA4Page();
+        if (!page) return;
+        page.aspectMode = mode;
+        warpAndDeskewA4Page(page, false);
+        reprocessA4PageEnhancement(page);
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+    }
+
+    function onSelectedA4FilterChange(bgMode) {
+        const page = getSelectedA4Page();
+        if (!page) return;
+        page.bgMode = bgMode;
+        reprocessA4PageEnhancement(page);
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+    }
+
+    function onSelectedA4FineRotate(val) {
+        const page = getSelectedA4Page();
+        if (!page) return;
+        const num = Math.max(-15, Math.min(15, parseFloat(val) || 0));
+        page.fineRotate = num;
+        document.getElementById('a4FineRotSlider').value = num;
+        document.getElementById('a4FineRotNum').value = num.toFixed(2);
+        reprocessA4PageEnhancement(page);
+        document.getElementById('a4ActivePreviewImg').src = page.dataUrl;
+        renderMultiPagesGrid();
+    }
+
+    function onSelectedA4Sliders() {
+        const page = getSelectedA4Page();
+        if (!page) return;
+        page.brightness = parseInt(document.getElementById('a4BrightSlider').value, 10) || 0;
+        page.contrast = parseInt(document.getElementById('a4ContrastSlider').value, 10) || 0;
+        document.getElementById('a4BrightVal').textContent = page.brightness;
+        document.getElementById('a4ContrastVal').textContent = page.contrast;
+        reprocessA4PageEnhancement(page);
+        document.getElementById('a4ActivePreviewImg').src = page.dataUrl;
+        renderMultiPagesGrid();
+    }
+
+    function resetSelectedA4Slider(field) {
+        const page = getSelectedA4Page();
+        if (!page) return;
+        page[field] = 0;
+        reprocessA4PageEnhancement(page);
+        syncActiveA4StageUI();
+        renderMultiPagesGrid();
+    }
+
+    function renderMultiPagesGrid() {
+        const container = document.getElementById('mpPagesContainer');
+        const badge = document.getElementById('mpCountBadge');
+        if (badge) badge.textContent = appState.multiPages.length;
+        if (!container) return;
+
+        if (!appState.multiPages.length) {
+            container.innerHTML = `
+                <div style="grid-column:1/-1; text-align:center; padding:26px 14px; color:var(--text-muted); font-size:12.5px; background:var(--lg-fill-well); border-radius:14px; border:1px dashed var(--lg-border-outer);">
+                    Chưa có trang tài liệu nào. Hãy bấm <strong>Quét Camera AI</strong> hoặc chọn ảnh / tệp PDF ở trên để bắt đầu.
+                </div>
+            `;
+            return;
+        }
+
+        container.innerHTML = appState.multiPages.map((p, idx) => `
+            <div class="mp-page-card ${p.id === appState.selectedPageId ? 'selected' : ''}" onclick="selectA4Page('${p.id}')">
+                <div class="mp-card-head">
+                    <span class="mp-page-num">Trang ${idx + 1}</span>
+                    <span class="mp-page-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
+                </div>
+                <div class="mp-thumb-wrap">
+                    <img src="${p.dataUrl}" alt="Trang ${idx + 1}">
+                </div>
+                <div class="mp-card-actions" onclick="event.stopPropagation()">
+                    <button class="icon-btn" title="Đưa lên trước" onclick="moveMultiPage(${idx}, -1)" ${idx === 0 ? 'disabled' : ''}>↑</button>
+                    <button class="icon-btn" title="Đưa xuống sau" onclick="moveMultiPage(${idx}, 1)" ${idx === appState.multiPages.length - 1 ? 'disabled' : ''}>↓</button>
+                    <button class="icon-btn" title="Xoay phải 90°" onclick="rotateMultiPage('${p.id}', 90)">↻</button>
+                    <button class="icon-btn" title="Chỉnh 4 góc" onclick="openMultiPageCropModal('${p.id}')">4 góc</button>
+                    <button class="icon-btn ${p.bgMode === 'white_bg' ? 'active-clean' : ''}" title="Bật/tắt làm phẳng trắng" onclick="toggleMultiPageWhiteBg('${p.id}')">Phẳng</button>
+                    <button class="icon-btn danger" title="Xóa trang" onclick="deleteMultiPage('${p.id}')">✕</button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, m => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[m]));
+    }
+
+    function moveMultiPage(idx, dir) {
+        const target = idx + dir;
+        if (target < 0 || target >= appState.multiPages.length) return;
+        const tmp = appState.multiPages[idx];
+        appState.multiPages[idx] = appState.multiPages[target];
+        appState.multiPages[target] = tmp;
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+    }
+
+    function rotateMultiPage(id, deg) {
+        const p = appState.multiPages.find(x => x.id === id);
+        if (!p) return;
+        p.rawCanvas = rotateCanvas90(p.rawCanvas, deg);
+        const aiRes = VisionAI.detectDocumentQuadCanvas(p.rawCanvas, { padPct: 0, modeHint: p.aspectMode });
+        p.corners = aiRes.detected ? aiRes.corners : [
+            { x: 0, y: 0 },
+            { x: p.rawCanvas.width - 1, y: 0 },
+            { x: p.rawCanvas.width - 1, y: p.rawCanvas.height - 1 },
+            { x: 0, y: p.rawCanvas.height - 1 }
+        ];
+        warpAndDeskewA4Page(p, false);
+        reprocessA4PageEnhancement(p);
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+    }
+
+    function toggleMultiPageWhiteBg(id) {
+        const p = appState.multiPages.find(x => x.id === id);
+        if (!p) return;
+        p.bgMode = p.bgMode === 'white_bg' ? 'original' : 'white_bg';
+        reprocessA4PageEnhancement(p);
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+    }
+
+    function deleteMultiPage(id) {
+        appState.multiPages = appState.multiPages.filter(x => x.id !== id);
+        if (appState.selectedPageId === id) {
+            appState.selectedPageId = appState.multiPages.length ? appState.multiPages[0].id : null;
+        }
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+        setStatus('Đã xóa 1 trang khỏi hồ sơ.');
+    }
+
+    function clearAllMultiPages() {
+        appState.multiPages = [];
+        appState.selectedPageId = null;
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+        setStatus('Đã xóa toàn bộ danh sách trang.');
+    }
+
+    function cleanAllMultiPages() {
+        if (!appState.multiPages.length) return;
+        setStatus('AI đang làm phẳng nền trắng & khử bóng cho tất cả các trang...', 'busy');
+        setTimeout(() => {
+            appState.multiPages.forEach(p => {
+                p.bgMode = 'white_bg';
+                reprocessA4PageEnhancement(p);
+            });
+            renderMultiPagesGrid();
+            syncActiveA4StageUI();
+            setStatus(`Đã làm phẳng trắng toàn bộ ${appState.multiPages.length} trang.`);
+            showToast('Đã làm phẳng trắng tất cả các trang!');
+        }, 25);
+    }
+
+    function applyGlobalFilterToAllMultiPages() {
+        if (!appState.multiPages.length) return;
+        const mode = document.getElementById('mpGlobalBgMode').value;
+        setStatus(`Đang áp dụng chế độ lọc cho toàn bộ ${appState.multiPages.length} trang...`, 'busy');
+        setTimeout(() => {
+            appState.multiPages.forEach(p => {
+                p.bgMode = mode;
+                reprocessA4PageEnhancement(p);
+            });
+            renderMultiPagesGrid();
+            syncActiveA4StageUI();
+            setStatus(`Đã áp dụng lọc nền đồng loạt cho ${appState.multiPages.length} trang.`);
+            showToast('Đã cập nhật toàn bộ trang!');
+        }, 25);
+    }
+
+    /* =========================================================================
+       5. MODE 2: DUAL-SIDE ID / DOCUMENT 1:1 MILLIMETER WORKFLOW
+       ========================================================================= */
+
+    function selectActiveStage(side, event) {
+        appState.activeStage = side;
+        document.getElementById('stage_front').classList.toggle('active-paste-target', side === 'front');
+        document.getElementById('stage_back').classList.toggle('active-paste-target', side === 'back');
+
+        if (!appState[side].rawCanvas && event && event.target.closest('.image-stage')) {
+            document.getElementById('fileInput_' + side).click();
+        }
+    }
+
+    function getTargetCardPixelSize() {
+        const aspect = appState.config.widthMm / Math.max(10, appState.config.heightMm);
+        if (aspect >= 1) {
+            const baseW = 1600;
+            return { w: baseW, h: Math.max(300, Math.min(2600, Math.round(baseW / aspect))) };
+        }
+        const baseH = 2200;
+        return { w: Math.max(300, Math.min(2200, Math.round(baseH * aspect))), h: baseH };
+    }
+
+    function loadCanvasIntoSlot(side, canvas, filename = '') {
+        const slot = appState[side];
+        const autoScan = document.getElementById('toggleAutoScan').checked;
+
+        let prepared = cloneCanvas(canvas);
+        // Only auto-rotate portrait capture to landscape when active preset is distinctly landscape (e.g. CCCD 85.6x53.98),
+        // NEVER distort portrait A4 when preset is full_a4_single!
+        if (
+            prepared.height > prepared.width * 1.18 &&
+            appState.config.widthMm > appState.config.heightMm * 1.15
+        ) {
+            prepared = rotateCanvas90(prepared, -90);
+        }
+
+        slot.originalCanvas = cloneCanvas(prepared);
+        slot.rawCanvas = cloneCanvas(prepared);
+        slot.filename = (filename || '').replace(/_+/g, ' ');
+        slot.fineRotate = 0;
+        slot.brightness = 0;
+        slot.contrast = 0;
+
+        if (autoScan) {
+            const aiRes = VisionAI.detectDocumentQuadCanvas(slot.rawCanvas, {
+                padPct: appState.config.marginPadPct,
+                modeHint: 'freeform'
+            });
+            slot.corners = aiRes.corners;
+            slot.bgMode = document.getElementById('bgMode_' + side).value || 'white_bg';
+        } else {
+            slot.corners = [
+                { x: 0, y: 0 },
+                { x: slot.rawCanvas.width - 1, y: 0 },
+                { x: slot.rawCanvas.width - 1, y: slot.rawCanvas.height - 1 },
+                { x: 0, y: slot.rawCanvas.height - 1 }
+            ];
+        }
+
+        const { w, h } = getTargetCardPixelSize();
+        slot.warpedCanvas = VisionAI.warpPerspectiveCanvas(slot.rawCanvas, slot.corners, w, h, true);
+
+        if (autoScan) {
+            slot.fineRotate = VisionAI.detectTextDeskewCanvas(slot.warpedCanvas, 6.5);
+        }
+
+        syncSlotControlsUI(side);
+        reprocessSlotAndRender(side);
+    }
+
+    function reprocessSlotAndRender(side) {
+        const slot = appState[side];
+        if (!slot.warpedCanvas) {
+            clearSlotCanvasUI(side);
+            renderA4PreviewAndPrintDom();
+            return;
+        }
+
+        slot.processedCanvas = VisionAI.enhanceDocumentCanvas(slot.warpedCanvas, {
+            fineRotate: slot.fineRotate,
+            bgMode: slot.bgMode,
+            brightness: slot.brightness,
+            contrast: slot.contrast
+        });
+        slot.finalDataUrl = slot.processedCanvas.toDataURL('image/jpeg', 0.96);
+
+        const canvas = document.getElementById('canvas_' + side);
+        canvas.width = slot.processedCanvas.width;
+        canvas.height = slot.processedCanvas.height;
+        canvas.getContext('2d').drawImage(slot.processedCanvas, 0, 0);
+        canvas.style.display = 'block';
+
+        document.getElementById('placeholder_' + side).style.display = 'none';
+        document.getElementById('stage_' + side).classList.add('has-image');
+
+        const chip = document.getElementById('statusChip_' + side);
+        chip.textContent = slot.filename ? `✓ ${slot.filename}` : '✓ Đã quét AI';
+        chip.classList.add('loaded');
+
+        renderA4PreviewAndPrintDom();
+    }
+
+    function clearSlotCanvasUI(side) {
+        const canvas = document.getElementById('canvas_' + side);
+        if (canvas) canvas.style.display = 'none';
+        const ph = document.getElementById('placeholder_' + side);
+        if (ph) ph.style.display = 'flex';
+        const chip = document.getElementById('statusChip_' + side);
+        if (chip) {
+            chip.textContent = 'Chưa nạp ảnh';
+            chip.classList.remove('loaded');
+        }
+        syncSlotControlsUI(side);
+    }
+
+    function syncSlotControlsUI(side) {
+        const slot = appState[side];
+        const hasImg = !!slot.rawCanvas;
+
+        ['btnCrop4_', 'btnTight_', 'btnDeskew_', 'btnReset_', 'btnRotL_', 'btnRotR_', 'rotSlider_', 'rotNum_', 'brightSlider_', 'contrastSlider_'].forEach(prefix => {
+            const el = document.getElementById(prefix + side);
+            if (el) el.disabled = !hasImg;
+        });
+
+        document.getElementById('rotSlider_' + side).value = slot.fineRotate;
+        document.getElementById('rotNum_' + side).value = Number(slot.fineRotate).toFixed(1);
+        document.getElementById('bgMode_' + side).value = slot.bgMode;
+        document.getElementById('brightSlider_' + side).value = slot.brightness;
+        document.getElementById('brightVal_' + side).textContent = slot.brightness;
+        document.getElementById('contrastSlider_' + side).value = slot.contrast;
+        document.getElementById('contrastVal_' + side).textContent = slot.contrast;
+    }
+
+    async function handleSingleFileUpload(event, side) {
+        const file = event.target.files[0];
+        if (!file) return;
+        try {
+            const items = await decodeFileToCanvases(file, false);
+            if (items.length > 0) {
+                loadCanvasIntoSlot(side, items[0].canvas, items[0].name);
+                setStatus(`Đã quét & làm phẳng ${side === 'front' ? 'Mặt trước' : 'Mặt sau'}.`);
+                showToast(`Đã nạp ${side === 'front' ? 'Mặt trước' : 'Mặt sau'}!`);
+            }
+        } catch (err) {
+            console.error(err);
+            setStatus('Lỗi đọc tệp: ' + err.message, 'error');
+            showToast('Không thể đọc tệp này!');
+        }
+        event.target.value = '';
+    }
+
+    async function handleQuickBatchUpload(event) {
+        const files = Array.from(event.target.files || []);
+        if (!files.length) return;
+        if (appState.mode !== 'dual') switchAppMode('dual');
+
+        try {
+            setStatus('AI đang tự động phân loại Mặt Trước & Mặt Sau...', 'busy');
+            if (files.length === 1) {
+                const items = await decodeFileToCanvases(files[0], false);
+                const c = items[0].canvas;
+                const score = VisionAI.scoreFrontVsBackCanvas(c);
+                const targetSide = score >= -10 ? 'front' : 'back';
+                loadCanvasIntoSlot(targetSide, c, items[0].name);
+                showToast(`AI nhận diện: ${targetSide === 'front' ? 'Mặt trước' : 'Mặt sau'}!`);
+            } else {
+                const [res1, res2] = await Promise.all([
+                    decodeFileToCanvases(files[0], false),
+                    decodeFileToCanvases(files[1], false)
+                ]);
+                const c1 = res1[0].canvas, c2 = res2[0].canvas;
+                const s1 = VisionAI.scoreFrontVsBackCanvas(c1);
+                const s2 = VisionAI.scoreFrontVsBackCanvas(c2);
+
+                if (s1 >= s2) {
+                    loadCanvasIntoSlot('front', c1, res1[0].name);
+                    loadCanvasIntoSlot('back', c2, res2[0].name);
+                } else {
+                    loadCanvasIntoSlot('front', c2, res2[0].name);
+                    loadCanvasIntoSlot('back', c1, res1[0].name);
+                }
+                setStatus('AI đã tự phân loại Mặt Trước & Mặt Sau và làm phẳng thành công.');
+                showToast('Đã phân loại & làm phẳng 2 mặt!');
+            }
+        } catch (err) {
+            console.error(err);
+            setStatus('Lỗi nạp nhanh 2 ảnh: ' + err.message, 'error');
+        }
+        event.target.value = '';
+    }
+
+    function runAutoTightCrop(side) {
+        const slot = appState[side];
+        if (!slot.rawCanvas) return;
+        const aiRes = VisionAI.detectDocumentQuadCanvas(slot.rawCanvas, {
+            padPct: appState.config.marginPadPct,
+            modeHint: 'freeform'
+        });
+        slot.corners = aiRes.corners;
+        const { w, h } = getTargetCardPixelSize();
+        slot.warpedCanvas = VisionAI.warpPerspectiveCanvas(slot.rawCanvas, slot.corners, w, h, true);
+        reprocessSlotAndRender(side);
+        showToast('AI đã bắt 4 góc & làm phẳng!');
+    }
+
+    function runAutoDeskew(side) {
+        const slot = appState[side];
+        if (!slot.warpedCanvas) return;
+        slot.fineRotate = VisionAI.detectTextDeskewCanvas(slot.warpedCanvas, 8.0);
+        syncSlotControlsUI(side);
+        reprocessSlotAndRender(side);
+        showToast(`Đã căn thẳng (${slot.fineRotate}°)`);
+    }
+
+    function restoreOriginalCard(side) {
+        const slot = appState[side];
+        if (!slot.originalCanvas) return;
+        slot.rawCanvas = cloneCanvas(slot.originalCanvas);
+        slot.corners = [
+            { x: 0, y: 0 },
+            { x: slot.rawCanvas.width - 1, y: 0 },
+            { x: slot.rawCanvas.width - 1, y: slot.rawCanvas.height - 1 },
+            { x: 0, y: slot.rawCanvas.height - 1 }
+        ];
+        slot.fineRotate = 0;
+        slot.brightness = 0;
+        slot.contrast = 0;
+        slot.bgMode = 'original';
+        const { w, h } = getTargetCardPixelSize();
+        slot.warpedCanvas = VisionAI.warpPerspectiveCanvas(slot.rawCanvas, slot.corners, w, h, true);
+        syncSlotControlsUI(side);
+        reprocessSlotAndRender(side);
+        showToast('Đã khôi phục ảnh gốc!');
+    }
+
+    function rotateCard90(side, deltaDeg) {
+        const slot = appState[side];
+        if (!slot.rawCanvas) return;
+        slot.rawCanvas = rotateCanvas90(slot.rawCanvas, deltaDeg);
+        const aiRes = VisionAI.detectDocumentQuadCanvas(slot.rawCanvas, {
+            padPct: appState.config.marginPadPct,
+            modeHint: 'freeform'
+        });
+        slot.corners = aiRes.corners;
+        const { w, h } = getTargetCardPixelSize();
+        slot.warpedCanvas = VisionAI.warpPerspectiveCanvas(slot.rawCanvas, slot.corners, w, h, true);
+        reprocessSlotAndRender(side);
+    }
+
+    function onFineRotateChange(side, val) {
+        const num = Math.max(-45, Math.min(45, parseFloat(val) || 0));
+        appState[side].fineRotate = num;
+        document.getElementById('rotSlider_' + side).value = num;
+        document.getElementById('rotNum_' + side).value = num.toFixed(1);
+        reprocessSlotAndRender(side);
+    }
+
+    function onBgModeChange(side, mode) {
+        appState[side].bgMode = mode;
+        if (appState[side].warpedCanvas) reprocessSlotAndRender(side);
+    }
+
+    function onAdjustSlider(side) {
+        const b = parseInt(document.getElementById('brightSlider_' + side).value, 10) || 0;
+        const c = parseInt(document.getElementById('contrastSlider_' + side).value, 10) || 0;
+        appState[side].brightness = b;
+        appState[side].contrast = c;
+        document.getElementById('brightVal_' + side).textContent = b;
+        document.getElementById('contrastVal_' + side).textContent = c;
+        reprocessSlotAndRender(side);
+    }
+
+    function resetSingleSlider(side, field) {
+        appState[side][field] = 0;
+        syncSlotControlsUI(side);
+        reprocessSlotAndRender(side);
+    }
+
+    function swapFrontAndBack() {
+        const tmp = appState.front;
+        appState.front = appState.back;
+        appState.back = tmp;
+        syncSlotControlsUI('front');
+        syncSlotControlsUI('back');
+        reprocessSlotAndRender('front');
+        reprocessSlotAndRender('back');
+        showToast('Đã đảo Mặt trước ↔ Mặt sau!');
+    }
+
+    function setupStageDragDrop(side) {
+        const el = document.getElementById('stage_' + side);
+        if (!el) return;
+        el.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            el.classList.add('drag-over');
+        });
+        el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+        el.addEventListener('drop', async (e) => {
+            e.preventDefault();
+            el.classList.remove('drag-over');
+            const files = Array.from(e.dataTransfer.files || []);
+            if (!files.length) return;
+            if (files.length >= 2) {
+                handleQuickBatchUpload({ target: { files, value: '' } });
+            } else {
+                const items = await decodeFileToCanvases(files[0], false);
+                if (items.length) loadCanvasIntoSlot(side, items[0].canvas, items[0].name);
+            }
+        });
+    }
+
+    function setupGlobalPasteHandler() {
+        window.addEventListener('paste', async (e) => {
+            if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+            const items = Array.from(e.clipboardData?.items || []);
+            const imgItem = items.find(it => it.type.startsWith('image/'));
+            if (!imgItem) return;
+            const file = imgItem.getAsFile();
+            if (!file) return;
+            e.preventDefault();
+
+            try {
+                const decoded = await decodeFileToCanvases(file, false);
+                if (!decoded.length) return;
+                if (appState.mode === 'a4') {
+                    addA4ScannedPage(decoded[0].canvas, 'Trang dan Clipboard', false);
+                    renderMultiPagesGrid();
+                    syncActiveA4StageUI();
+                    showToast('Đã dán & làm phẳng trang A4 từ Clipboard!');
+                } else {
+                    let target = appState.activeStage;
+                    if (appState[target].rawCanvas) {
+                        if (!appState.front.rawCanvas) target = 'front';
+                        else if (!appState.back.rawCanvas) target = 'back';
+                    }
+                    loadCanvasIntoSlot(target, decoded[0].canvas, 'Anh dan Clipboard');
+                    showToast(`Đã dán vào ${target === 'front' ? 'Mặt trước' : 'Mặt sau'}!`);
+                }
+            } catch (_) {
+                setStatus('Không thể dán ảnh từ Clipboard.', 'error');
+            }
+        });
+    }
+
+    /* =========================================================================
+       6. DUAL MODE A4 MILLIMETER LAYOUT & REAL-TIME PREVIEW
+       ========================================================================= */
+
+    function setA4Orientation(orient) {
+        appState.orientation = orient;
+        document.getElementById('btnOrientPortrait').classList.toggle('active', orient === 'portrait');
+        document.getElementById('btnOrientLandscape').classList.toggle('active', orient === 'landscape');
+
+        const paper = document.getElementById('a4PreviewPaper');
+        paper.classList.toggle('portrait', orient === 'portrait');
+        paper.classList.toggle('landscape', orient === 'landscape');
+
+        document.getElementById('layoutOrderText').textContent =
+            orient === 'portrait'
+                ? 'Mặt trước (trên) • Mặt sau (dưới)'
+                : 'Mặt trước (trái) • Mặt sau (phải)';
+
+        updateDynamicPrintPageStyle(orient);
+        renderA4PreviewAndPrintDom();
+    }
+
+    function onPresetChange(presetKey) {
+        appState.config.preset = presetKey;
+        const p = PRESETS[presetKey];
+        if (p) {
+            appState.config.widthMm = p.w;
+            appState.config.heightMm = p.h;
+            appState.config.roundedCorners = p.rounded;
+            document.getElementById('cfgWidthMm').value = p.w;
+            document.getElementById('cfgHeightMm').value = p.h;
+            document.getElementById('cfgRoundedCorners').checked = p.rounded;
+            if (presetKey === 'full_a4_single') {
+                appState.config.topMarginMm = 8.0;
+                document.getElementById('cfgTopMarginMm').value = 8.0;
+            }
+        }
+        rewarpLoadedSlotsForAspect();
+        renderA4PreviewAndPrintDom();
+    }
+
+    function onDimensionManualInput() {
+        appState.config.preset = 'custom';
+        document.getElementById('cfgPreset').value = 'custom';
+        appState.config.widthMm = Math.max(20, parseFloat(document.getElementById('cfgWidthMm').value) || 85.6);
+        appState.config.heightMm = Math.max(20, parseFloat(document.getElementById('cfgHeightMm').value) || 53.98);
+        renderA4PreviewAndPrintDom();
+    }
+
+    function onScalePercentChange(val) {
+        const pct = Math.max(50, Math.min(150, parseFloat(val) || 100));
+        appState.config.scalePct = pct;
+        document.getElementById('cfgScaleSlider').value = pct;
+        document.getElementById('cfgScaleNum').value = pct.toFixed(1);
+        renderA4PreviewAndPrintDom();
+    }
+
+    function onConfigParamChange() {
+        appState.config.gapMm = Math.max(0, parseFloat(document.getElementById('cfgGapMm').value) || 0);
+        appState.config.topMarginMm = Math.max(0, parseFloat(document.getElementById('cfgTopMarginMm').value) || 0);
+        appState.config.dpi = parseInt(document.getElementById('cfgDpi').value, 10) || 300;
+        appState.config.marginPadPct = Math.max(0, parseFloat(document.getElementById('cfgMarginPadPct').value) || 0);
+        appState.config.roundedCorners = document.getElementById('cfgRoundedCorners').checked;
+        appState.config.cutGuide = document.getElementById('cfgCutGuide').checked;
+        renderA4PreviewAndPrintDom();
+    }
+
+    function rewarpLoadedSlotsForAspect() {
+        const { w, h } = getTargetCardPixelSize();
+        ['front', 'back'].forEach(side => {
+            const slot = appState[side];
+            if (slot.rawCanvas && slot.corners) {
+                slot.warpedCanvas = VisionAI.warpPerspectiveCanvas(slot.rawCanvas, slot.corners, w, h, true);
+                reprocessSlotAndRender(side);
+            }
+        });
+    }
+
+    function computeDualA4LayoutMm() {
+        const isPortrait = appState.orientation === 'portrait';
+        const pageW = isPortrait ? 210 : 297;
+        const pageH = isPortrait ? 297 : 210;
+
+        const scale = appState.config.scalePct / 100;
+        const cardW = appState.config.widthMm * scale;
+        const cardH = appState.config.heightMm * scale;
+        const gap   = appState.config.gapMm;
+        const topM  = appState.config.topMarginMm;
+        const radiusMm = appState.config.roundedCorners ? (3.18 * scale) : 0;
+
+        let frontPos, backPos;
+        if (isPortrait) {
+            const leftX = (pageW - cardW) / 2;
+            frontPos = { x: leftX, y: topM };
+            backPos  = { x: leftX, y: topM + cardH + gap };
+        } else {
+            const totalRowW = cardW * 2 + gap;
+            const startX = (pageW - totalRowW) / 2;
+            frontPos = { x: startX, y: topM };
+            backPos  = { x: startX + cardW + gap, y: topM };
+        }
+
+        return { pageW, pageH, cardW, cardH, radiusMm, frontPos, backPos, isPortrait };
+    }
+
+    function renderA4PreviewAndPrintDom() {
+        const paper = document.getElementById('a4PreviewPaper');
+        if (!paper) return;
+        const layout = computeDualA4LayoutMm();
+        const scalePxPerMm = (paper.clientWidth || 224) / layout.pageW;
+
+        const makePreviewSlot = (pos, dataUrl, label) => {
+            const leftPct   = (pos.x / layout.pageW) * 100;
+            const topPct    = (pos.y / layout.pageH) * 100;
+            const widthPct  = (layout.cardW / layout.pageW) * 100;
+            const heightPct = (layout.cardH / layout.pageH) * 100;
+            const radPx     = (layout.radiusMm * scalePxPerMm).toFixed(2);
+            const borderCss = appState.config.cutGuide
+                ? 'border: 1px dashed #64748b;'
+                : (dataUrl ? 'border: 0.5px solid rgba(148,163,184,0.45);' : '');
+
+            if (dataUrl) {
+                return `<div class="a4-card-slot" style="left:${leftPct}%;top:${topPct}%;width:${widthPct}%;height:${heightPct}%;border-radius:${radPx}px;${borderCss}"><img src="${dataUrl}" alt="${label}"></div>`;
+            }
+            return `<div class="a4-card-slot empty-slot" style="left:${leftPct}%;top:${topPct}%;width:${widthPct}%;height:${heightPct}%;border-radius:${radPx}px;">${label}</div>`;
+        };
+
+        // Hide empty 2nd slot preview if single full-page A4 preset has no back image
+        const showBackSlot = !(appState.config.preset === 'full_a4_single' && !appState.back.finalDataUrl);
+        paper.innerHTML =
+            makePreviewSlot(layout.frontPos, appState.front.finalDataUrl, 'Mặt trước') +
+            (showBackSlot ? makePreviewSlot(layout.backPos, appState.back.finalDataUrl, 'Mặt sau') : '');
+
+        const orientLabel = layout.isPortrait ? 'A4 Dọc' : 'A4 Ngang';
+        document.getElementById('a4PreviewCaption').textContent =
+            `${orientLabel} • Kích thước: ${layout.cardW.toFixed(1)} × ${layout.cardH.toFixed(1)} mm (${appState.config.scalePct.toFixed(0)}%)`;
+
+        if (appState.mode === 'dual') {
+            buildDualPrintAreaDom(layout);
+        }
+    }
+
+    function buildDualPrintAreaDom(layout) {
+        const printArea = document.getElementById('print-area');
+        const makePrintCard = (pos, dataUrl) => {
+            if (!dataUrl) return '';
+            const borderCss = appState.config.cutGuide ? 'border: 0.2mm dashed #64748b;' : '';
+            return `
+                <div class="print-card-box" style="left:${pos.x}mm; top:${pos.y}mm; width:${layout.cardW}mm; height:${layout.cardH}mm; border-radius:${layout.radiusMm}mm; ${borderCss}">
+                    <img src="${dataUrl}" alt="">
+                </div>
+            `;
+        };
+
+        printArea.innerHTML = `
+            <div class="print-sheet ${layout.isPortrait ? 'portrait' : 'landscape'}">
+                ${makePrintCard(layout.frontPos, appState.front.finalDataUrl)}
+                ${makePrintCard(layout.backPos, appState.back.finalDataUrl)}
+            </div>
+        `;
+    }
+
+    function updateDynamicPrintPageStyle(orient) {
+        const styleEl = document.getElementById('dynamic-print-page');
+        if (styleEl) {
+            styleEl.textContent = `@page { size: A4 ${orient === 'landscape' ? 'landscape' : 'portrait'}; margin: 0mm; }`;
+        }
+    }
+
+    /* =========================================================================
+       7. DUAL-PATH CAMERA OVER HTTP (LIVE AI QUAD + NATIVE OS HD CAMERA BRIDGE)
+       ========================================================================= */
+
+    function triggerSmartCamera(target) {
+        appState.cameraTarget = target; // 'a4' | 'front' | 'back'
+        detectDeviceProfile();
+
+        // Crucial HTTP Mobile Innovation:
+        // On Android & iOS opened over plain http://<LAN_IP>:8080, browsers disable getUserMedia.
+        // Automatically launch the phone's Native OS Hardware Camera (12MP-48MP HDR) with zero error!
+        if (!appState.device.hasSecureCamera && (appState.device.platform === 'ios' || appState.device.platform === 'android')) {
+            if (target === 'a4') {
+                document.getElementById('nativeCamA4Input').click();
+            } else {
+                document.getElementById('nativeCamDualInput').click();
+            }
+            return;
+        }
+
+        openCameraModal(target);
+    }
+
+    async function handleNativeCameraCapture(event, modeType) {
+        const files = Array.from(event.target.files || []);
+        if (!files.length) return;
+
+        try {
+            if (modeType === 'a4' || appState.cameraTarget === 'a4') {
+                if (appState.mode !== 'a4') switchAppMode('a4');
+                await ingestA4Files(files);
+            } else {
+                const side = appState.cameraTarget === 'back' ? 'back' : 'front';
+                if (appState.mode !== 'dual') switchAppMode('dual');
+                const decoded = await decodeFileToCanvases(files[0], false);
+                if (decoded.length) {
+                    loadCanvasIntoSlot(side, decoded[0].canvas, 'Anh chup Camera');
+                    showToast(`AI đã quét & làm phẳng ${side === 'front' ? 'Mặt trước' : 'Mặt sau'}!`);
+                }
+            }
+        } catch (err) {
+            setStatus('Lỗi xử lý ảnh chụp Camera: ' + err.message, 'error');
+        }
+        event.target.value = '';
+    }
+
+    function openNativeHdCameraFromModal() {
+        const target = appState.cameraTarget;
+        closeCameraModal();
+        if (target === 'a4') {
+            document.getElementById('nativeCamA4Input').click();
+        } else {
+            document.getElementById('nativeCamDualInput').click();
+        }
+    }
+
+    async function openCameraModal(target) {
+        appState.cameraTarget = target;
+        appState.cameraStableFrames = 0;
+        appState.cameraLastQuad = null;
+
+        const label = target === 'a4' ? 'Trang Tài Liệu A4' : (target === 'front' ? 'Mặt Trước' : 'Mặt Sau');
+        document.getElementById('cameraModalTitle').textContent = `Quét Camera AI — ${label}`;
+        document.getElementById('cameraModal').classList.remove('hidden');
+        await startCameraStream();
+    }
+
+    async function startCameraStream() {
+        stopCameraStream();
+        const errBox = document.getElementById('cameraErrorMsg');
+        const captureBtn = document.getElementById('btnCaptureFrame');
+        const hud = document.getElementById('cameraHudStatus');
+        errBox.classList.add('hidden');
+        captureBtn.disabled = false;
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            errBox.innerHTML =
+                '<strong>Chế độ HTTP mạng LAN:</strong> Trình duyệt khóa luồng Video trực tiếp trên địa chỉ không có HTTPS. ' +
+                'Hãy bấm nút <strong>"Mở Camera Gốc HD (iOS/Android)"</strong> bên dưới để chụp nét tối đa và AI tự bắt 4 góc A4 ngay!';
+            errBox.classList.remove('hidden');
+            captureBtn.disabled = true;
+            if (hud) hud.textContent = 'Sẵn sàng chụp qua Camera gốc HD';
+            return;
+        }
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: { ideal: appState.cameraFacing },
+                    width: { ideal: 2560 },
+                    height: { ideal: 1440 }
+                },
+                audio: false
+            });
+            appState.cameraStream = stream;
+            const video = document.getElementById('cameraVideo');
+            video.srcObject = stream;
+            startLiveAiQuadLoop();
+        } catch (_) {
+            errBox.innerHTML =
+                'Không mở được luồng Webcam trực tiếp. Trên điện thoại, hãy bấm <strong>"Mở Camera Gốc HD (iOS/Android)"</strong> để chụp trực tiếp!';
+            errBox.classList.remove('hidden');
+            captureBtn.disabled = true;
+        }
+    }
+
+    function startLiveAiQuadLoop() {
+        clearInterval(appState.cameraAiTimer);
+        const probeCanvas = document.createElement('canvas');
+
+        appState.cameraAiTimer = setInterval(() => {
+            const video = document.getElementById('cameraVideo');
+            const overlay = document.getElementById('cameraAiOverlay');
+            const hud = document.getElementById('cameraHudStatus');
+            if (!video || !overlay || !video.videoWidth || !video.videoHeight) return;
+
+            overlay.width = video.clientWidth || video.videoWidth;
+            overlay.height = video.clientHeight || video.videoHeight;
+            const octx = overlay.getContext('2d');
+            octx.clearRect(0, 0, overlay.width, overlay.height);
+
+            // Sample downscaled video frame for 60fps smooth real-time AI quad tracking
+            const pw = 320;
+            const ph = Math.max(120, Math.round((video.videoHeight / video.videoWidth) * pw));
+            probeCanvas.width = pw;
+            probeCanvas.height = ph;
+            const pctx = probeCanvas.getContext('2d');
+            pctx.drawImage(video, 0, 0, pw, ph);
+            const img = pctx.getImageData(0, 0, pw, ph);
+
+            const res = VisionAI.detectDocumentQuadFromPixels(img.data, pw, ph, { padPct: 0, modeHint: 'a4_auto' });
+
+            // Account for object-fit: cover mapping between video intrinsic size and displayed box
+            const boxW = overlay.width, boxH = overlay.height;
+            const scaleCover = Math.max(boxW / pw, boxH / ph);
+            const offX = (boxW - pw * scaleCover) * 0.5;
+            const offY = (boxH - ph * scaleCover) * 0.5;
+
+            if (res.detected && res.confidence >= 0.48) {
+                const pts = res.corners.map(p => ({
+                    x: p.x * scaleCover + offX,
+                    y: p.y * scaleCover + offY
+                }));
+
+                octx.save();
+                octx.beginPath();
+                octx.moveTo(pts[0].x, pts[0].y);
+                octx.lineTo(pts[1].x, pts[1].y);
+                octx.lineTo(pts[2].x, pts[2].y);
+                octx.lineTo(pts[3].x, pts[3].y);
+                octx.closePath();
+                octx.fillStyle = 'rgba(16, 185, 129, 0.20)';
+                octx.fill();
+                octx.lineWidth = 3;
+                octx.strokeStyle = '#10b981';
+                octx.stroke();
+
+                pts.forEach(pt => {
+                    octx.beginPath();
+                    octx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+                    octx.fillStyle = '#ffffff';
+                    octx.fill();
+                    octx.strokeStyle = '#059669';
+                    octx.lineWidth = 2.5;
+                    octx.stroke();
+                });
+                octx.restore();
+
+                // Check frame-to-frame stability for Auto-Shutter
+                let delta = 999;
+                if (appState.cameraLastQuad) {
+                    delta = 0;
+                    for (let i = 0; i < 4; i++) {
+                        delta += Math.hypot(
+                            res.corners[i].x - appState.cameraLastQuad[i].x,
+                            res.corners[i].y - appState.cameraLastQuad[i].y
+                        );
+                    }
+                    delta *= 0.25;
+                }
+                appState.cameraLastQuad = res.corners;
+
+                if (delta < 7.5 && res.confidence >= 0.62) {
+                    appState.cameraStableFrames++;
+                    if (hud) hud.textContent = `✓ Đã khóa 4 điểm A4 (${Math.min(100, appState.cameraStableFrames * 25)}%) — Giữ yên...`;
+                    const autoShutter = document.getElementById('toggleAutoShutter')?.checked;
+                    if (autoShutter && appState.cameraStableFrames >= 4) {
+                        appState.cameraStableFrames = 0;
+                        captureCameraFrame();
+                    }
+                } else {
+                    appState.cameraStableFrames = Math.max(0, appState.cameraStableFrames - 1);
+                    if (hud) hud.textContent = 'AI đã thấy 4 góc trang giấy — Giữ chắc tay để làm phẳng';
+                }
+            } else {
+                appState.cameraStableFrames = 0;
+                appState.cameraLastQuad = null;
+                if (hud) hud.textContent = 'Đưa toàn bộ 4 góc trang A4 vào khung hình...';
+            }
+        }, 230);
+    }
+
+    function stopCameraStream() {
+        clearInterval(appState.cameraAiTimer);
+        appState.cameraAiTimer = null;
+        if (appState.cameraStream) {
+            appState.cameraStream.getTracks().forEach(t => t.stop());
+            appState.cameraStream = null;
+        }
+    }
+
+    async function switchCameraFacing() {
+        appState.cameraFacing = appState.cameraFacing === 'environment' ? 'user' : 'environment';
+        await startCameraStream();
+    }
+
+    function closeCameraModal() {
+        stopCameraStream();
+        document.getElementById('cameraModal').classList.add('hidden');
+    }
+
+    function captureCameraFrame() {
+        const video = document.getElementById('cameraVideo');
+        if (!video.videoWidth || !video.videoHeight) return;
+
+        const c = document.createElement('canvas');
+        c.width = video.videoWidth;
+        c.height = video.videoHeight;
+        c.getContext('2d').drawImage(video, 0, 0);
+
+        const target = appState.cameraTarget;
+        closeCameraModal();
+
+        if (target === 'a4') {
+            if (appState.mode !== 'a4') switchAppMode('a4');
+            addA4ScannedPage(c, `Trang A4 Camera ${appState.multiPages.length + 1}`, false);
+            renderMultiPagesGrid();
+            syncActiveA4StageUI();
+            setStatus('AI đã chụp, bắt 4 điểm góc và làm phẳng trang A4 thành công.');
+            showToast('Đã quét & làm phẳng trang A4!');
+        } else {
+            loadCanvasIntoSlot(target, c, 'Anh chup Camera');
+            setStatus(`Đã chụp & làm phẳng ${target === 'front' ? 'Mặt trước' : 'Mặt sau'} từ Camera.`);
+            showToast('Đã chụp & làm phẳng giấy tờ!');
+        }
+    }
+
+    /* =========================================================================
+       8. TOUCH-ERGONOMIC 4-CORNER CROP MODAL (44px HANDLES + OFFSET LOUPE)
+       ========================================================================= */
+
+    function getCropTargetObj() {
+        if (!appState.cropTarget) return null;
+        if (appState.cropTarget.type === 'dual') {
+            return appState[appState.cropTarget.side];
+        }
+        return appState.multiPages.find(p => p.id === appState.cropTarget.id) || null;
+    }
+
+    function openCropModal(side) {
+        if (!appState[side].rawCanvas) return;
+        appState.cropTarget = { type: 'dual', side };
+        document.getElementById('cropModalTitle').textContent =
+            `Chỉnh 4 Điểm Góc & Làm Phẳng — ${side === 'front' ? 'Mặt Trước' : 'Mặt Sau'}`;
+        document.getElementById('cropAspectRow').classList.add('hidden');
+        launchCropModal();
+    }
+
+    function openMultiPageCropModal(pageId) {
+        const page = appState.multiPages.find(p => p.id === pageId);
+        if (!page) return;
+        appState.cropTarget = { type: 'multi', id: pageId };
+        document.getElementById('cropModalTitle').textContent = `Chỉnh 4 Điểm A4 & Làm Phẳng — ${page.name}`;
+        document.getElementById('cropAspectRow').classList.remove('hidden');
+        document.getElementById('cropModalAspectSelect').value = page.aspectMode || 'a4_auto';
+        launchCropModal();
+    }
+
+    function launchCropModal() {
+        const target = getCropTargetObj();
+        if (!target || !target.rawCanvas) return;
+
+        document.getElementById('cropModal').classList.remove('hidden');
+        const srcCanvas = document.getElementById('cropSourceCanvas');
+        srcCanvas.width = target.rawCanvas.width;
+        srcCanvas.height = target.rawCanvas.height;
+        srcCanvas.getContext('2d').drawImage(target.rawCanvas, 0, 0);
+
+        if (!target.corners || target.corners.length !== 4) {
+            const aiRes = VisionAI.detectDocumentQuadCanvas(target.rawCanvas, { padPct: 0, modeHint: 'a4_auto' });
+            target.corners = aiRes.corners;
+        }
+
+        requestAnimationFrame(() => {
+            updateCropHandlesPosition();
+            renderCropLivePreview();
+        });
+    }
+
+    function closeCropModal() {
+        document.getElementById('cropModal').classList.add('hidden');
+        document.getElementById('cropLoupe').style.display = 'none';
+        appState.cropDragIdx = -1;
+    }
+
+    function updateCropHandlesPosition() {
+        const target = getCropTargetObj();
+        if (!target) return;
+        const canvas = document.getElementById('cropSourceCanvas');
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        const sx = rect.width / canvas.width;
+        const sy = rect.height / canvas.height;
+        const pts = [];
+
+        for (let i = 0; i < 4; i++) {
+            const px = target.corners[i].x * sx;
+            const py = target.corners[i].y * sy;
+            const h = document.getElementById('cHandle_' + i);
+            h.style.left = px + 'px';
+            h.style.top = py + 'px';
+            pts.push(`${px},${py}`);
+        }
+
+        const svg = document.getElementById('cropSvgOverlay');
+        svg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+        document.getElementById('cropPoly').setAttribute('points', pts.join(' '));
+    }
+
+    function renderCropLivePreview() {
+        const target = getCropTargetObj();
+        if (!target) return;
+        const preview = document.getElementById('cropLivePreviewCanvas');
+        let outW = 360, outH = 240;
+
+        if (appState.cropTarget.type === 'dual') {
+            const aspect = appState.config.widthMm / Math.max(10, appState.config.heightMm);
+            if (aspect >= 1) {
+                outW = 380;
+                outH = Math.max(140, Math.round(outW / aspect));
+            } else {
+                outH = 380;
+                outW = Math.max(140, Math.round(outH * aspect));
+            }
+        } else {
+            const modeVal = document.getElementById('cropModalAspectSelect').value || 'a4_auto';
+            const hint = modeVal === 'free_3d' ? 'freeform' : modeVal;
+            const info = VisionAI.recover3DAspectRatio(
+                target.corners,
+                target.rawCanvas.width,
+                target.rawCanvas.height,
+                hint,
+                380
+            );
+            outW = info.targetW;
+            outH = info.targetH;
+        }
+
+        preview.width = outW;
+        preview.height = outH;
+        // Fast bilinear warp during live drag preview for 60fps smoothness
+        const warped = VisionAI.warpPerspectiveCanvas(target.rawCanvas, target.corners, outW, outH, false);
+        preview.getContext('2d').drawImage(warped, 0, 0);
+    }
+
+    function updateCropLoupe(cornerX, cornerY, clientX, clientY) {
+        const target = getCropTargetObj();
+        if (!target) return;
+        const loupe = document.getElementById('cropLoupe');
+        const loupeCanvas = document.getElementById('cropLoupeCanvas');
+        const stageRect = document.getElementById('cropStageArea').getBoundingClientRect();
+
+        // Smart thumb-avoidance: keep loupe well above thumb, or flip below-side when dragging top corners
+        let lx = clientX - stageRect.left - 62;
+        let ly = clientY - stageRect.top - 150;
+        if (ly < 10) {
+            ly = clientY - stageRect.top + 46;
+        }
+        lx = Math.max(8, Math.min(stageRect.width - 132, lx));
+
+        loupe.style.left = lx + 'px';
+        loupe.style.top = ly + 'px';
+        loupe.style.display = 'block';
+
+        const ctx = loupeCanvas.getContext('2d');
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, 124, 124);
+
+        const zoomRadius = 26;
+        ctx.drawImage(
+            target.rawCanvas,
+            cornerX - zoomRadius, cornerY - zoomRadius, zoomRadius * 2, zoomRadius * 2,
+            0, 0, 124, 124
+        );
+    }
+
+    function setupCropModalEvents() {
+        const wrapper = document.getElementById('cropCanvasWrapper');
+        if (!wrapper) return;
+
+        const onDown = (e) => {
+            const handle = e.target.closest('.corner-handle');
+            if (!handle) return;
+            e.preventDefault();
+            appState.cropDragIdx = parseInt(handle.dataset.idx, 10);
+            handle.classList.add('dragging');
+        };
+
+        const onMove = (e) => {
+            if (appState.cropDragIdx === -1) return;
+            e.preventDefault();
+            const pt = e.touches ? e.touches[0] : e;
+            const canvas = document.getElementById('cropSourceCanvas');
+            const rect = canvas.getBoundingClientRect();
+
+            const relX = Math.max(0, Math.min(rect.width, pt.clientX - rect.left));
+            const relY = Math.max(0, Math.min(rect.height, pt.clientY - rect.top));
+
+            const target = getCropTargetObj();
+            if (!target) return;
+
+            const imgX = Math.round((relX / rect.width) * canvas.width);
+            const imgY = Math.round((relY / rect.height) * canvas.height);
+
+            target.corners[appState.cropDragIdx] = { x: imgX, y: imgY };
+            updateCropHandlesPosition();
+            updateCropLoupe(imgX, imgY, pt.clientX, pt.clientY);
+
+            clearTimeout(window._cropPreviewTimer);
+            window._cropPreviewTimer = setTimeout(renderCropLivePreview, 24);
+        };
+
+        const onUp = () => {
+            if (appState.cropDragIdx !== -1) {
+                const h = document.getElementById('cHandle_' + appState.cropDragIdx);
+                if (h) h.classList.remove('dragging');
+                appState.cropDragIdx = -1;
+                document.getElementById('cropLoupe').style.display = 'none';
+                // Ensure clockwise corner ordering even if user crossed handles
+                const target = getCropTargetObj();
+                if (target && target.corners) {
+                    target.corners = VisionAI.orderQuadCornersClockwise(target.corners);
+                    updateCropHandlesPosition();
+                }
+                renderCropLivePreview();
+            }
+        };
+
+        wrapper.addEventListener('mousedown', onDown);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+
+        wrapper.addEventListener('touchstart', onDown, { passive: false });
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('touchend', onUp);
+        window.addEventListener('resize', () => {
+            if (!document.getElementById('cropModal').classList.contains('hidden')) {
+                updateCropHandlesPosition();
+            }
+        });
+    }
+
+    function autoDetectCornersInModal() {
+        const target = getCropTargetObj();
+        if (!target) return;
+        const pad = appState.cropTarget.type === 'dual' ? appState.config.marginPadPct : 0;
+        const hint = appState.cropTarget.type === 'dual' ? 'freeform' : (document.getElementById('cropModalAspectSelect').value || 'a4_auto');
+        const aiRes = VisionAI.detectDocumentQuadCanvas(target.rawCanvas, { padPct: pad, modeHint: hint });
+        target.corners = aiRes.corners;
+        if (appState.cropTarget.type !== 'dual') {
+            target.aiConfidence = aiRes.confidence;
+        }
+        updateCropHandlesPosition();
+        renderCropLivePreview();
+        showToast('AI đã tự bắt 4 điểm góc trang giấy!');
+    }
+
+    function setFullCornersInModal() {
+        const target = getCropTargetObj();
+        if (!target) return;
+        const w = target.rawCanvas.width, h = target.rawCanvas.height;
+        target.corners = [
+            { x: 0, y: 0 },
+            { x: w - 1, y: 0 },
+            { x: w - 1, y: h - 1 },
+            { x: 0, y: h - 1 }
+        ];
+        updateCropHandlesPosition();
+        renderCropLivePreview();
+    }
+
+    function rotateCropModalSource(deltaDeg) {
+        const target = getCropTargetObj();
+        if (!target) return;
+        target.rawCanvas = rotateCanvas90(target.rawCanvas, deltaDeg);
+        const pad = appState.cropTarget.type === 'dual' ? appState.config.marginPadPct : 0;
+        const aiRes = VisionAI.detectDocumentQuadCanvas(target.rawCanvas, { padPct: pad, modeHint: 'a4_auto' });
+        target.corners = aiRes.corners;
+        launchCropModal();
+    }
+
+    function applyCropModalResult() {
+        const target = getCropTargetObj();
+        if (!target) return;
+        target.corners = VisionAI.orderQuadCornersClockwise(target.corners);
+
+        if (appState.cropTarget.type === 'dual') {
+            const { w, h } = getTargetCardPixelSize();
+            target.warpedCanvas = VisionAI.warpPerspectiveCanvas(target.rawCanvas, target.corners, w, h, true);
+            target.fineRotate = VisionAI.detectTextDeskewCanvas(target.warpedCanvas, 5.5);
+            syncSlotControlsUI(appState.cropTarget.side);
+            reprocessSlotAndRender(appState.cropTarget.side);
+            setStatus('Đã làm phẳng phối cảnh 4 góc & căn thẳng chữ thành công.');
+        } else {
+            target.aspectMode = document.getElementById('cropModalAspectSelect').value || 'a4_auto';
+            warpAndDeskewA4Page(target, true);
+            reprocessA4PageEnhancement(target);
+            appState.selectedPageId = target.id;
+            renderMultiPagesGrid();
+            syncActiveA4StageUI();
+            setStatus(`Đã làm phẳng 4 góc chuẩn không méo cho "${target.name}".`);
+        }
+
+        closeCropModal();
+        showToast('Đã làm phẳng & căn chữ hoàn tất!');
+    }
+
+    /* =========================================================================
+       9. CLEAN SPACE-NAMED PDF EXPORTER (0% '_') + WEB SHARE + 1:1 PRINT
+       ========================================================================= */
+
+    function drawRoundedRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.lineTo(x + w - rad, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+        ctx.lineTo(x + w, y + h - rad);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        ctx.lineTo(x + rad, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+        ctx.lineTo(x, y + rad);
+        ctx.quadraticCurveTo(x, y, x + rad, y);
+        ctx.closePath();
+    }
+
+    function renderCardForPdfAtDpi(processedCanvas, widthMm, heightMm, radiusMm, dpi, cutGuide) {
+        // Support up to true 600 DPI safely bounded at 4960x7016 px to avoid browser canvas crash
+        const maxSide = 7016;
+        let pxW = Math.max(100, Math.round((widthMm / 25.4) * dpi));
+        let pxH = Math.max(100, Math.round((heightMm / 25.4) * dpi));
+        if (pxW > maxSide || pxH > maxSide) {
+            const r = Math.min(maxSide / pxW, maxSide / pxH);
+            pxW = Math.round(pxW * r);
+            pxH = Math.round(pxH * r);
+        }
+
+        const c = document.createElement('canvas');
+        c.width = pxW;
+        c.height = pxH;
+        const ctx = c.getContext('2d');
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, pxW, pxH);
+
+        const radPx = radiusMm > 0 ? (radiusMm / widthMm) * pxW : 0;
+        ctx.save();
+        if (radPx > 0.5) {
+            drawRoundedRectPath(ctx, 0, 0, pxW, pxH, radPx);
+            ctx.clip();
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(processedCanvas, 0, 0, pxW, pxH);
+        ctx.restore();
+
+        if (cutGuide) {
+            ctx.save();
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = Math.max(1, dpi / 150);
+            ctx.setLineDash([Math.round(dpi * 0.06), Math.round(dpi * 0.04)]);
+            drawRoundedRectPath(ctx, 1, 1, pxW - 2, pxH - 2, radPx);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        return c.toDataURL('image/jpeg', 0.95);
+    }
+
+    function downloadPdfBlobCleanName(doc, cleanFilename) {
+        // Explicit Blob + <a download> guarantees clean space-separated filename (0% underscores) on PC, Android & iOS
+        const blob = doc.output('blob');
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = cleanFilename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 12000);
+    }
+
+    async function shareOrDownloadPdfBlob(doc, cleanFilename) {
+        const blob = doc.output('blob');
+        if (navigator.share && navigator.canShare && typeof File !== 'undefined') {
+            try {
+                const file = new File([blob], cleanFilename, { type: 'application/pdf' });
+                if (navigator.canShare({ files: [file] })) {
+                    await navigator.share({
+                        files: [file],
+                        title: cleanFilename.replace(/\.pdf$/i, '')
+                    });
+                    setStatus(`Đã chia sẻ tệp PDF: ${cleanFilename}`);
+                    showToast(`Đã chia sẻ ${cleanFilename}!`);
+                    return;
+                }
+            } catch (err) {
+                if (err && err.name === 'AbortError') return;
+            }
+        }
+        downloadPdfBlobCleanName(doc, cleanFilename);
+        showToast(`Đã tải xuống: ${cleanFilename}`);
+    }
+
+    function buildMultiModeJsPdfDocument() {
+        const orientOpt = document.getElementById('mpOrient').value;
+        const fitMode   = document.getElementById('mpFitMode').value;
+        const marginMm  = Math.max(0, parseFloat(document.getElementById('mpMarginMm').value) || 0);
+        const dpi       = parseInt(document.getElementById('mpDpi').value, 10) || 300;
+        const { jsPDF } = window.jspdf;
+        let doc = null;
+
+        appState.multiPages.forEach((page, idx) => {
+            const c = page.processedCanvas;
+            let pageOrient = orientOpt;
+            if (orientOpt === 'auto') {
+                pageOrient = c.width > c.height ? 'landscape' : 'portrait';
+            }
+            const pageW = pageOrient === 'landscape' ? 297 : 210;
+            const pageH = pageOrient === 'landscape' ? 210 : 297;
+
+            if (idx === 0) {
+                doc = new jsPDF({ orientation: pageOrient, unit: 'mm', format: 'a4', compress: true });
+            } else {
+                doc.addPage('a4', pageOrient);
+            }
+
+            const availW = Math.max(10, pageW - marginMm * 2);
+            const availH = Math.max(10, pageH - marginMm * 2);
+            const imgRatio = c.width / c.height;
+            const boxRatio = availW / availH;
+
+            if (fitMode === 'fill') {
+                const maxSide = 7016;
+                let fw = Math.round((pageW / 25.4) * dpi);
+                let fh = Math.round((pageH / 25.4) * dpi);
+                if (fw > maxSide || fh > maxSide) {
+                    const r = Math.min(maxSide / fw, maxSide / fh);
+                    fw = Math.round(fw * r);
+                    fh = Math.round(fh * r);
+                }
+                const fillCanvas = document.createElement('canvas');
+                fillCanvas.width = fw;
+                fillCanvas.height = fh;
+                const fctx = fillCanvas.getContext('2d');
+                fctx.fillStyle = '#ffffff';
+                fctx.fillRect(0, 0, fw, fh);
+                const scaleCover = Math.max(fw / c.width, fh / c.height);
+                const sw = c.width * scaleCover;
+                const sh = c.height * scaleCover;
+                fctx.imageSmoothingEnabled = true;
+                fctx.imageSmoothingQuality = 'high';
+                fctx.drawImage(c, (fw - sw) * 0.5, (fh - sh) * 0.5, sw, sh);
+                doc.addImage(fillCanvas.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, pageW, pageH);
+            } else {
+                let drawW, drawH;
+                if (imgRatio > boxRatio) {
+                    drawW = availW;
+                    drawH = availW / imgRatio;
+                } else {
+                    drawH = availH;
+                    drawW = availH * imgRatio;
+                }
+                const dx = (pageW - drawW) * 0.5;
+                const dy = (pageH - drawH) * 0.5;
+                const imgData = renderCardForPdfAtDpi(c, drawW, drawH, 0, dpi, false);
+                doc.addImage(imgData, 'JPEG', dx, dy, drawW, drawH);
+            }
+        });
+
+        return doc;
+    }
+
+    function exportMultiModePDF() {
+        if (!appState.multiPages.length) {
+            setStatus('Chưa có trang tài liệu nào để xuất PDF.', 'error');
+            showToast('Hãy quét hoặc thêm ít nhất 1 trang A4!');
+            return;
+        }
+        if (!window.jspdf) {
+            setStatus('Thư viện tạo PDF chưa sẵn sàng.', 'error');
+            return;
+        }
+
+        const dpi = parseInt(document.getElementById('mpDpi').value, 10) || 300;
+        const cleanFilename = VisionAI.formatCleanPdfFilename(
+            document.getElementById('mpPdfFilename').value,
+            'Tai lieu scan A4'
+        );
+        updateCleanNameHints(true);
+        setStatus(`Đang kết xuất ${appState.multiPages.length} trang A4 ra PDF (${dpi} DPI): "${cleanFilename}"...`, 'busy');
+
+        setTimeout(() => {
+            try {
+                const doc = buildMultiModeJsPdfDocument();
+                downloadPdfBlobCleanName(doc, cleanFilename);
+                toggleMobileInspectorSheet(false);
+                setStatus(`Đã xuất PDF thành công: "${cleanFilename}" (${appState.multiPages.length} trang, ${dpi} DPI).`);
+                showToast(`Đã xuất: ${cleanFilename}`);
+            } catch (err) {
+                console.error(err);
+                setStatus('Lỗi xuất PDF: ' + err.message, 'error');
+                showToast('Xuất PDF thất bại!');
+            }
+        }, 35);
+    }
+
+    function shareMultiModePDF() {
+        if (!appState.multiPages.length) {
+            showToast('Hãy quét hoặc thêm ít nhất 1 trang A4!');
+            return;
+        }
+        const cleanFilename = VisionAI.formatCleanPdfFilename(
+            document.getElementById('mpPdfFilename').value,
+            'Tai lieu scan A4'
+        );
+        updateCleanNameHints(true);
+        setStatus(`Đang chuẩn bị chia sẻ tệp "${cleanFilename}"...`, 'busy');
+        setTimeout(async () => {
+            try {
+                const doc = buildMultiModeJsPdfDocument();
+                await shareOrDownloadPdfBlob(doc, cleanFilename);
+            } catch (err) {
+                setStatus('Lỗi chia sẻ PDF: ' + err.message, 'error');
+            }
+        }, 35);
+    }
+
+    function buildDualModeJsPdfDocument() {
+        const dpi = appState.config.dpi;
+        const layout = computeDualA4LayoutMm();
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({
+            orientation: layout.isPortrait ? 'portrait' : 'landscape',
+            unit: 'mm',
+            format: 'a4',
+            compress: true
+        });
+
+        if (appState.front.processedCanvas) {
+            const imgData = renderCardForPdfAtDpi(
+                appState.front.processedCanvas,
+                layout.cardW, layout.cardH, layout.radiusMm, dpi, appState.config.cutGuide
+            );
+            doc.addImage(imgData, 'JPEG', layout.frontPos.x, layout.frontPos.y, layout.cardW, layout.cardH);
+        }
+
+        if (appState.back.processedCanvas) {
+            const imgData = renderCardForPdfAtDpi(
+                appState.back.processedCanvas,
+                layout.cardW, layout.cardH, layout.radiusMm, dpi, appState.config.cutGuide
+            );
+            doc.addImage(imgData, 'JPEG', layout.backPos.x, layout.backPos.y, layout.cardW, layout.cardH);
+        }
+
+        return doc;
+    }
+
+    function exportDualModePDF() {
+        if (!appState.front.processedCanvas && !appState.back.processedCanvas) {
+            setStatus('Vui lòng nạp ít nhất 1 mặt giấy tờ trước khi xuất PDF.', 'error');
+            showToast('Chưa có ảnh giấy tờ để xuất PDF!');
+            return;
+        }
+        if (!window.jspdf) {
+            setStatus('Thư viện xuất PDF chưa sẵn sàng.', 'error');
+            return;
+        }
+
+        const cleanFilename = VisionAI.formatCleanPdfFilename(
+            document.getElementById('dualPdfFilename').value,
+            'Giay to scan A4'
+        );
+        updateCleanNameHints(true);
+        setStatus(`Đang kết xuất PDF chuẩn 1:1 (${appState.config.dpi} DPI): "${cleanFilename}"...`, 'busy');
+
+        setTimeout(() => {
+            try {
+                const doc = buildDualModeJsPdfDocument();
+                downloadPdfBlobCleanName(doc, cleanFilename);
+                setStatus(`Đã xuất PDF thành công: "${cleanFilename}" (${appState.config.dpi} DPI).`);
+                showToast(`Đã xuất: ${cleanFilename}`);
+            } catch (err) {
+                console.error(err);
+                setStatus('Lỗi xuất PDF: ' + err.message, 'error');
+            }
+        }, 35);
+    }
+
+    function shareDualModePDF() {
+        if (!appState.front.processedCanvas && !appState.back.processedCanvas) {
+            showToast('Chưa có ảnh giấy tờ để chia sẻ!');
+            return;
+        }
+        const cleanFilename = VisionAI.formatCleanPdfFilename(
+            document.getElementById('dualPdfFilename').value,
+            'Giay to scan A4'
+        );
+        updateCleanNameHints(true);
+        setTimeout(async () => {
+            try {
+                const doc = buildDualModeJsPdfDocument();
+                await shareOrDownloadPdfBlob(doc, cleanFilename);
+            } catch (err) {
+                setStatus('Lỗi chia sẻ PDF: ' + err.message, 'error');
+            }
+        }, 35);
+    }
+
+    function prepareMultiModePrintArea() {
+        const orientOpt = document.getElementById('mpOrient').value;
+        const fitMode   = document.getElementById('mpFitMode').value;
+        const marginMm  = Math.max(0, parseFloat(document.getElementById('mpMarginMm').value) || 0);
+        const effectiveOrient = orientOpt === 'landscape' ? 'landscape' : 'portrait';
+        updateDynamicPrintPageStyle(effectiveOrient);
+
+        const pageW = effectiveOrient === 'landscape' ? 297 : 210;
+        const pageH = effectiveOrient === 'landscape' ? 210 : 297;
+        const printArea = document.getElementById('print-area');
+
+        printArea.innerHTML = appState.multiPages.map(page => {
+            const c = page.processedCanvas;
+            if (fitMode === 'fill') {
+                return `
+                    <div class="print-sheet ${effectiveOrient}">
+                        <img src="${page.dataUrl}" style="width:100%; height:100%; object-fit:cover; display:block;">
+                    </div>
+                `;
+            }
+            const availW = pageW - marginMm * 2;
+            const availH = pageH - marginMm * 2;
+            const imgRatio = c.width / c.height;
+            let drawW, drawH;
+            if (imgRatio > availW / availH) {
+                drawW = availW;
+                drawH = availW / imgRatio;
+            } else {
+                drawH = availH;
+                drawW = availH * imgRatio;
+            }
+            const left = (pageW - drawW) * 0.5;
+            const top  = (pageH - drawH) * 0.5;
+            return `
+                <div class="print-sheet ${effectiveOrient}">
+                    <div class="print-card-box" style="left:${left}mm; top:${top}mm; width:${drawW}mm; height:${drawH}mm;">
+                        <img src="${page.dataUrl}" alt="">
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function printMultiModeA4() {
+        if (!appState.multiPages.length) {
+            showToast('Hãy thêm ít nhất 1 trang A4 trước khi in!');
+            return;
+        }
+        prepareMultiModePrintArea();
+        setStatus(`Đang mở hộp thoại in ${appState.multiPages.length} trang A4 chuẩn 1:1...`);
+        setTimeout(() => window.print(), 90);
+    }
+
+    function printDualModeA4() {
+        if (!appState.front.finalDataUrl && !appState.back.finalDataUrl) {
+            showToast('Chưa có ảnh giấy tờ để in!');
+            return;
+        }
+        const layout = computeDualA4LayoutMm();
+        updateDynamicPrintPageStyle(appState.orientation);
+        buildDualPrintAreaDom(layout);
+        setStatus('Đang mở hộp thoại in A4 chuẩn 1:1 (Chọn Tỷ lệ 100% và Lề: Không có)...');
+        setTimeout(() => window.print(), 90);
+    }
+
+    /* =========================================================================
+       10. SMARTPHONE BOTTOM DOCK QUICK ACTIONS
+       ========================================================================= */
+
+    function mobileDockAddFile() {
+        if (appState.mode === 'a4') {
+            document.getElementById('a4FilesInput').click();
+        } else {
+            const target = appState.mobileDualPane === 'back' ? 'back' : 'front';
+            document.getElementById('fileInput_' + target).click();
+        }
+    }
+
+    function mobileDockOpenSettings() {
+        if (appState.mode === 'a4') {
+            toggleMobileInspectorSheet();
+        } else {
+            switchMobileDualPane('preview');
+        }
+    }
+
+    function mobileDockTriggerScan() {
+        if (appState.mode === 'a4') {
+            triggerSmartCamera('a4');
+        } else {
+            const target = appState.mobileDualPane === 'back' ? 'back' : 'front';
+            triggerSmartCamera(target);
+        }
+    }
+
+    function mobileDockPrint() {
+        if (appState.mode === 'a4') printMultiModeA4();
+        else printDualModeA4();
+    }
+
+    function mobileDockExportPdf() {
+        if (appState.mode === 'a4') exportMultiModePDF();
+        else exportDualModePDF();
+    }
+
+    /* =========================================================================
+       11. PURE-JS ISO/IEC 18004 QR CODE SVG GENERATOR (ZERO EXTERNAL DEPS)
+       ========================================================================= */
+
+    function buildIsoQrMatrix(text) {
+        const bytes = Array.from(new TextEncoder().encode(text));
+        // Version capacities for Byte Mode, ECC Level L (1..6)
+        const V_TABLE = [
+            null,
+            { total: 26,  ec: 7,  cap: 17,  align: [] },
+            { total: 44,  ec: 10, cap: 32,  align: [6, 18] },
+            { total: 70,  ec: 15, cap: 53,  align: [6, 22] },
+            { total: 100, ec: 20, cap: 78,  align: [6, 26] },
+            { total: 134, ec: 26, cap: 106, align: [6, 30] },
+            { total: 172, ec: 18, blocks: 2, cap: 134, align: [6, 34] }
+        ];
+
+        let ver = 1;
+        while (ver <= 6 && bytes.length > V_TABLE[ver].cap) ver++;
+        if (ver > 6) return null;
+
+        const info = V_TABLE[ver];
+        const numBlocks = info.blocks || 1;
+        const dataCwTotal = info.total - info.ec * numBlocks;
+
+        // Pack bit stream: Mode 0100 (4 bits) + Length (8 bits) + Bytes + Terminator + Pad 0xEC/0x11
+        const bits = [];
+        const pushBits = (val, len) => {
+            for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
+        };
+        pushBits(0b0100, 4);
+        pushBits(bytes.length, 8);
+        bytes.forEach(b => pushBits(b, 8));
+        const maxBits = dataCwTotal * 8;
+        for (let i = 0; i < 4 && bits.length < maxBits; i++) bits.push(0);
+        while (bits.length % 8 !== 0) bits.push(0);
+
+        const dataBytes = [];
+        for (let i = 0; i < bits.length; i += 8) {
+            let b = 0;
+            for (let k = 0; k < 8; k++) b = (b << 1) | bits[i + k];
+            dataBytes.push(b);
+        }
+        let padToggle = true;
+        while (dataBytes.length < dataCwTotal) {
+            dataBytes.push(padToggle ? 0xEC : 0x11);
+            padToggle = !padToggle;
+        }
+
+        // GF(256) with primitive polynomial 0x11D
+        const exp = new Uint8Array(512);
+        const log = new Uint8Array(256);
+        let x = 1;
+        for (let i = 0; i < 255; i++) {
+            exp[i] = x;
+            log[x] = i;
+            x <<= 1;
+            if (x & 0x100) x ^= 0x11D;
+        }
+        for (let i = 255; i < 512; i++) exp[i] = exp[i - 255];
+        const gfMul = (a, b) => (a === 0 || b === 0 ? 0 : exp[log[a] + log[b]]);
+
+        // Generator polynomial of degree info.ec
+        let gen = [1];
+        for (let i = 0; i < info.ec; i++) {
+            const next = new Array(gen.length + 1).fill(0);
+            for (let j = 0; j < gen.length; j++) {
+                next[j] ^= gen[j];
+                next[j + 1] ^= gfMul(gen[j], exp[i]);
+            }
+            gen = next;
+        }
+
+        const rsEncode = (msg) => {
+            const rem = new Uint8Array(info.ec);
+            for (let i = 0; i < msg.length; i++) {
+                const factor = msg[i] ^ rem[0];
+                for (let j = 0; j < info.ec - 1; j++) rem[j] = rem[j + 1];
+                rem[info.ec - 1] = 0;
+                for (let j = 0; j < info.ec; j++) {
+                    rem[j] ^= gfMul(gen[j + 1], factor);
+                }
+            }
+            return Array.from(rem);
+        };
+
+        const blockLen = dataCwTotal / numBlocks;
+        const dBlocks = [], eBlocks = [];
+        for (let b = 0; b < numBlocks; b++) {
+            const slice = dataBytes.slice(b * blockLen, (b + 1) * blockLen);
+            dBlocks.push(slice);
+            eBlocks.push(rsEncode(slice));
+        }
+
+        const finalCw = [];
+        for (let i = 0; i < blockLen; i++) {
+            for (let b = 0; b < numBlocks; b++) finalCw.push(dBlocks[b][i]);
+        }
+        for (let i = 0; i < info.ec; i++) {
+            for (let b = 0; b < numBlocks; b++) finalCw.push(eBlocks[b][i]);
+        }
+
+        const size = ver * 4 + 17;
+        const modules = Array.from({ length: size }, () => new Uint8Array(size));
+        const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
+
+        const setFunc = (r, c, val) => {
+            if (r < 0 || r >= size || c < 0 || c >= size) return;
+            modules[r][c] = val ? 1 : 0;
+            isFunc[r][c] = 1;
+        };
+
+        const placeFinder = (r0, c0) => {
+            for (let dr = -1; dr <= 7; dr++) {
+                for (let dc = -1; dc <= 7; dc++) {
+                    const inOuter = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+                    const onRing = dr === 0 || dr === 6 || dc === 0 || dc === 6;
+                    const inCore = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
+                    setFunc(r0 + dr, c0 + dc, inOuter && (onRing || inCore));
+                }
+            }
+        };
+
+        placeFinder(0, 0);
+        placeFinder(0, size - 7);
+        placeFinder(size - 7, 0);
+
+        for (let i = 8; i < size - 8; i++) {
+            setFunc(6, i, i % 2 === 0);
+            setFunc(i, 6, i % 2 === 0);
+        }
+
+        if (info.align.length) {
+            for (const r of info.align) {
+                for (const c of info.align) {
+                    if ((r === 6 && c === 6) || (r === 6 && c === size - 7) || (r === size - 7 && c === 6)) continue;
+                    for (let dr = -2; dr <= 2; dr++) {
+                        for (let dc = -2; dc <= 2; dc++) {
+                            setFunc(r + dr, c + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Reserve format info & dark module
+        for (let i = 0; i <= 8; i++) {
+            if (i !== 6) {
+                setFunc(8, i, false);
+                setFunc(i, 8, false);
+            }
+        }
+        for (let i = 0; i < 8; i++) {
+            setFunc(8, size - 1 - i, false);
+            setFunc(size - 1 - i, 8, false);
+        }
+        setFunc(size - 8, 8, true);
+
+        // Zig-zag data placement
+        let bitIdx = 0;
+        const totalBits = finalCw.length * 8;
+        let upward = true;
+        for (let right = size - 1; right >= 1; right -= 2) {
+            if (right === 6) right = 5;
+            for (let vert = 0; vert < size; vert++) {
+                const r = upward ? (size - 1 - vert) : vert;
+                for (let j = 0; j < 2; j++) {
+                    const c = right - j;
+                    if (!isFunc[r][c]) {
+                        let bit = 0;
+                        if (bitIdx < totalBits) {
+                            bit = (finalCw[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1;
+                            bitIdx++;
+                        }
+                        // Apply Mask 0: (r + c) % 2 === 0
+                        if ((r + c) % 2 === 0) bit ^= 1;
+                        modules[r][c] = bit;
+                    }
+                }
+            }
+            upward = !upward;
+        }
+
+        // Format info for ECC Level L (01) + Mask 0 (000) -> BCH & XOR 0x5412 = 0x77C4
+        const fmt = 0x77C4;
+        const fmtBitsMsb = [];
+        for (let i = 14; i >= 0; i--) fmtBitsMsb.push((fmt >> i) & 1);
+        for (let i = 0; i <= 5; i++) setFunc(8, i, fmtBitsMsb[i]);
+        setFunc(8, 7, fmtBitsMsb[6]);
+        setFunc(8, 8, fmtBitsMsb[7]);
+        setFunc(7, 8, fmtBitsMsb[8]);
+        for (let i = 9; i < 15; i++) setFunc(14 - i, 8, fmtBitsMsb[i]);
+        for (let i = 0; i < 7; i++) setFunc(size - 1 - i, 8, fmtBitsMsb[i]);
+        for (let i = 7; i < 15; i++) setFunc(8, size - 15 + i, fmtBitsMsb[i]);
+
+        return modules;
+    }
+
+    function renderQrSvgHtml(url) {
+        const mat = buildIsoQrMatrix(url);
+        if (!mat) {
+            return `<div style="padding:18px; font-size:12px; color:#334155;">${escapeHtml(url)}</div>`;
+        }
+        const n = mat.length;
+        const quiet = 3;
+        const total = n + quiet * 2;
+        let rects = '';
+        for (let r = 0; r < n; r++) {
+            for (let c = 0; c < n; c++) {
+                if (mat[r][c]) {
+                    rects += `<rect x="${c + quiet}" y="${r + quiet}" width="1" height="1" rx="0.16"/>`;
+                }
+            }
+        }
+        return `<svg width="196" height="196" viewBox="0 0 ${total} ${total}" fill="#0b172a" xmlns="http://www.w3.org/2000/svg"><rect width="${total}" height="${total}" fill="#ffffff"/>${rects}</svg>`;
+    }
+
+    async function openQrConnectModal() {
+        document.getElementById('qrModal').classList.remove('hidden');
+        let urls = [window.location.href];
+        const host = window.location.hostname || '';
+        const isLocalLan =
+            host === 'localhost' ||
+            host === '127.0.0.1' ||
+            /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+
+        if (isLocalLan) {
+            try {
+                const resp = await fetch('./server-info.json', { cache: 'no-store' });
+                if (resp.ok) {
+                    const data = await resp.json();
+                    if (Array.isArray(data.lanUrls) && data.lanUrls.length > 0) {
+                        urls = data.lanUrls;
+                    }
+                }
+            } catch (_) {
+                // Static HTTP server fallback
+            }
+        }
+
+        const primaryUrl = urls[0];
+        document.getElementById('qrSvgContainer').innerHTML = renderQrSvgHtml(primaryUrl);
+        document.getElementById('qrUrlList').innerHTML = urls.map(u => `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 11px; border-radius:11px; background:var(--lg-fill-well); border:1px solid var(--lg-border-outer); font-size:12.5px; font-weight:700;">
+                <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(u)}</span>
+                <button class="btn btn-sm" onclick="navigator.clipboard?.writeText('${escapeHtml(u)}'); showToast('Đã sao chép địa chỉ HTTP!');">Chép</button>
+            </div>
+        `).join('');
+    }
+
+    function closeQrConnectModal() {
+        document.getElementById('qrModal').classList.add('hidden');
+    }
+
+    /* =========================================================================
+       12. KEYBOARD SHORTCUTS, SERVICE WORKER & BOOTSTRAP
+       ========================================================================= */
+
+    window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+            if (appState.mode === 'dual') {
+                const layout = computeDualA4LayoutMm();
+                updateDynamicPrintPageStyle(appState.orientation);
+                buildDualPrintAreaDom(layout);
+            } else {
+                prepareMultiModePrintArea();
+            }
+        } else if (e.key === 'Escape') {
+            closeCropModal();
+            closeCameraModal();
+            closeQrConnectModal();
+            toggleMobileInspectorSheet(false);
+        }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+        try {
+            const savedTheme = localStorage.getItem('scanrinpro_theme');
+            if (savedTheme === 'dark' || savedTheme === 'light') {
+                appState.theme = savedTheme;
+                document.documentElement.setAttribute('data-theme', savedTheme);
+            }
+        } catch (_) {}
+
+        detectDeviceProfile();
+        window.addEventListener('resize', () => {
+            if (appState.layoutOverride === 'auto') detectDeviceProfile();
+        });
+
+        setupA4Dropzone();
+        setupStageDragDrop('front');
+        setupStageDragDrop('back');
+        setupGlobalPasteHandler();
+        setupCropModalEvents();
+
+        // Sanitize filename underscores on blur as well as live preview
+        ['mpPdfFilename', 'dualPdfFilename'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.addEventListener('blur', () => updateCleanNameHints(true));
+        });
+
+        updateCleanNameHints(true);
+        updateDynamicPrintPageStyle('portrait');
+        renderMultiPagesGrid();
+        renderA4PreviewAndPrintDom();
+
+        if ('serviceWorker' in navigator && window.isSecureContext) {
+            navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
+    });
+
+    // Expose public UI handlers explicitly on window for HTML inline events
+    Object.assign(window, {
+        switchAppMode,
+        cycleLayoutMode,
+        toggleGlassTheme,
+        switchMobileDualPane,
+        toggleMobileInspectorSheet,
+        updateCleanNameHints,
+        handleA4FilesUpload,
+        ingestA4Files,
+        addA4ScannedPage,
+        selectA4Page,
+        openSelectedA4CropModal,
+        autoRedetectSelectedA4,
+        autoDeskewSelectedA4,
+        rotateSelectedA4,
+        restoreSelectedA4,
+        onSelectedA4AspectChange,
+        onSelectedA4FilterChange,
+        onSelectedA4FineRotate,
+        onSelectedA4Sliders,
+        resetSelectedA4Slider,
+        moveMultiPage,
+        rotateMultiPage,
+        toggleMultiPageWhiteBg,
+        deleteMultiPage,
+        clearAllMultiPages,
+        cleanAllMultiPages,
+        applyGlobalFilterToAllMultiPages,
+        exportMultiModePDF,
+        shareMultiModePDF,
+        printMultiModeA4,
+        selectActiveStage,
+        handleSingleFileUpload,
+        handleQuickBatchUpload,
+        runAutoTightCrop,
+        runAutoDeskew,
+        restoreOriginalCard,
+        rotateCard90,
+        onFineRotateChange,
+        onBgModeChange,
+        onAdjustSlider,
+        resetSingleSlider,
+        swapFrontAndBack,
+        setA4Orientation,
+        onPresetChange,
+        onDimensionManualInput,
+        onScalePercentChange,
+        onConfigParamChange,
+        exportDualModePDF,
+        shareDualModePDF,
+        printDualModeA4,
+        triggerSmartCamera,
+        handleNativeCameraCapture,
+        openNativeHdCameraFromModal,
+        openCameraModal,
+        switchCameraFacing,
+        closeCameraModal,
+        captureCameraFrame,
+        openCropModal,
+        openMultiPageCropModal,
+        closeCropModal,
+        autoDetectCornersInModal,
+        setFullCornersInModal,
+        rotateCropModalSource,
+        applyCropModalResult,
+        renderCropLivePreview,
+        mobileDockAddFile,
+        mobileDockOpenSettings,
+        mobileDockTriggerScan,
+        mobileDockPrint,
+        mobileDockExportPdf,
+        openQrConnectModal,
+        closeQrConnectModal,
+        buildIsoQrMatrix
+    });
+})();
