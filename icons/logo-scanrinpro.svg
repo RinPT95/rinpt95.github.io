@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B78F5"/>
+      <stop offset="55%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="sheetGrad" x1="36" y1="26" x2="92" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#E0F2FE" stop-opacity="0.82"/>
+    </linearGradient>
+    <linearGradient id="beamGrad" x1="20" y1="64" x2="108" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.15"/>
+      <stop offset="50%" stop-color="#6EE7B7" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0.15"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#bgGrad)"/>
+  <rect x="7.5" y="7.5" width="113" height="113" rx="28.5" stroke="#FFFFFF" stroke-opacity="0.42" stroke-width="2"/>
+  <!-- A4 Document Glass Sheet -->
+  <rect x="37" y="27" width="54" height="74" rx="7" fill="url(#sheetGrad)"/>
+  <line x1="46" y1="43" x2="76" y2="43" stroke="#0A66E6" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.65"/>
+  <line x1="46" y1="54" x2="82" y2="54" stroke="#0A66E6" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.45"/>
+  <line x1="46" y1="75" x2="80" y2="75" stroke="#0D9488" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.5"/>
+  <line x1="46" y1="86" x2="68" y2="86" stroke="#0D9488" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.4"/>
+  <!-- 4 AI Corner Lock Brackets -->
+  <path d="M25 36V25C25 22.2386 27.2386 20 30 20H41" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+  <path d="M87 20H98C100.761 20 103 22.2386 103 25V36" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+  <path d="M103 92V103C103 105.761 100.761 108 98 108H87" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+  <path d="M41 108H30C27.2386 108 25 105.761 25 103V92" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+  <!-- Laser Optical Scan Beam -->
+  <line x1="18" y1="64" x2="110" y2="64" stroke="url(#beamGrad)" stroke-width="5.5" stroke-linecap="round"/>
+</svg>
