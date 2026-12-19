@@ -1,7 +1,7 @@
 {
-  "name": "ScanRinPro — Quét Tài Liệu A4 AI & Ghép PDF",
+  "name": "ScanRinPro v3.0 — Quét A4 AI, OCR 41 Ngôn Ngữ & Xử Lý PDF",
   "short_name": "ScanRinPro",
-  "description": "Phần mềm quét tài liệu giấy A4 tự bắt 4 điểm thông minh AI, tự làm phẳng không méo chữ, ghép 2 mặt giấy tờ và xuất PDF chuẩn 300/600 DPI.",
+  "description": "Quét và làm sạch ảnh OmniFix AI (xóa bóng, vết nhăn, che ngón tay), OCR 41 ngôn ngữ & hình ảnh dịch, ký số, khóa mật khẩu PDF, chuyển đổi Word/Excel và đồng bộ Điện thoại - PC.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#eaf0f7",

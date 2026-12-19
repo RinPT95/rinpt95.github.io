@@ -1510,6 +1510,330 @@
         return detectTextDeskewAngleFromPixels(img.data, canvas.width, canvas.height, maxAbsDeg);
     }
 
+    /* =========================================================================
+       10. OMNIFIX AI 6-LAYER DOCUMENT CLEANING & SMART INPAINT ERASER (v3.0)
+       ========================================================================= */
+
+    function isSkinTonePixel(r, g, b) {
+        if (r < 55 || g < 35 || b < 20) return false;
+        if (!(r > g && r > b + 12)) return false;
+        const maxC = Math.max(r, g, b);
+        const minC = Math.min(r, g, b);
+        if (maxC - minC < 18) return false;
+        // YCbCr skin chrominance bounds
+        const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+        const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+        return cb >= 75 && cb <= 132 && cr >= 131 && cr <= 178 && cr > cb + 10;
+    }
+
+    /**
+     * OmniFix AI 6-Layer Pre/Post Document Cleaner on RGBA pixel buffer.
+     * Options:
+     *  - removeFingerOcclusion: Auto-detects & inpaints fingers holding paper edges
+     *  - removeHandwriting: Removes colored ballpoint pen notes (blue/red/purple/green)
+     *  - removeScreenMoire: Eliminates LCD/monitor RGB rainbow moiré patterns
+     *  - removeShadowsAndGlare: Restores flash glare washout + 2D shadow flattening
+     *  - removeCreasesAndStains: Smooths paper fold ridges & coffee/tea stains
+     *  - removeBleedThrough: Suppresses faint reverse-side ink show-through
+     */
+    function applyOmniFixBuffer(srcData, w, h, omniOptions = {}, enhanceOptions = {}) {
+        const work = new Uint8ClampedArray(srcData);
+        const N = w * h;
+
+        const optFinger = Boolean(omniOptions.removeFingerOcclusion);
+        const optHandwriting = Boolean(omniOptions.removeHandwriting);
+        const optMoire = Boolean(omniOptions.removeScreenMoire);
+        const optGlare = Boolean(omniOptions.removeShadowsAndGlare);
+        const optCreases = Boolean(omniOptions.removeCreasesAndStains);
+        const optBleed = Boolean(omniOptions.removeBleedThrough);
+
+        // Estimate local clean paper color (82nd percentile RGB per coarse tile)
+        const { grid, gw, gh, block } = estimate2DIlluminationGrid(work, w, h);
+        const sampleLocalPaperLum = (x, y) => {
+            const gx = Math.max(0, Math.min(gw - 1, Math.floor(x / block)));
+            const gy = Math.max(0, Math.min(gh - 1, Math.floor(y / block)));
+            return Math.max(215, grid[gy * gw + gx]);
+        };
+
+        // LAYER 1: Finger Occlusion Removal (BFS from 4 outer frame borders within 18% margin band)
+        if (optFinger && w >= 32 && h >= 32) {
+            const fingerMask = new Uint8Array(N);
+            const queue = new Int32Array(N);
+            let head = 0, tail = 0;
+
+            const marginX = Math.max(6, Math.round(w * 0.18));
+            const marginY = Math.max(6, Math.round(h * 0.18));
+            const inEdgeZone = (x, y) => (x < marginX || x >= w - marginX || y < marginY || y >= h - marginY);
+
+            const trySeed = (x, y) => {
+                const idx = y * w + x;
+                if (fingerMask[idx]) return;
+                const p = idx * 4;
+                if (isSkinTonePixel(work[p], work[p + 1], work[p + 2])) {
+                    fingerMask[idx] = 1;
+                    queue[tail++] = idx;
+                }
+            };
+
+            const seedBand = Math.min(4, Math.floor(Math.min(w, h) * 0.03));
+            for (let x = 0; x < w; x++) {
+                for (let b = 0; b <= seedBand; b++) {
+                    trySeed(x, b);
+                    trySeed(x, h - 1 - b);
+                }
+            }
+            for (let y = 0; y < h; y++) {
+                for (let b = 0; b <= seedBand; b++) {
+                    trySeed(b, y);
+                    trySeed(w - 1 - b, y);
+                }
+            }
+
+            while (head < tail) {
+                const curr = queue[head++];
+                const cy = (curr / w) | 0;
+                const cx = curr - cy * w;
+
+                const nbs = [
+                    [cx - 1, cy], [cx + 1, cy],
+                    [cx, cy - 1], [cx, cy + 1]
+                ];
+                for (let k = 0; k < 4; k++) {
+                    const nx = nbs[k][0], ny = nbs[k][1];
+                    if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+                    if (!inEdgeZone(nx, ny)) continue;
+                    const nIdx = ny * w + nx;
+                    if (fingerMask[nIdx]) continue;
+                    const np = nIdx * 4;
+                    if (isSkinTonePixel(work[np], work[np + 1], work[np + 2])) {
+                        fingerMask[nIdx] = 1;
+                        queue[tail++] = nIdx;
+                    }
+                }
+            }
+
+            // Dilate finger mask by 2px to erase skin border halo cleanly
+            if (tail > 8) {
+                const dilated = new Uint8Array(fingerMask);
+                for (let y = 2; y < h - 2; y++) {
+                    for (let x = 2; x < w - 2; x++) {
+                        if (!inEdgeZone(x, y)) continue;
+                        const idx = y * w + x;
+                        if (fingerMask[idx]) {
+                            for (let dy = -2; dy <= 2; dy++) {
+                                for (let dx = -2; dx <= 2; dx++) {
+                                    dilated[(y + dy) * w + (x + dx)] = 1;
+                                }
+                            }
+                        }
+                    }
+                }
+                for (let i = 0; i < N; i++) {
+                    if (dilated[i]) {
+                        const y = (i / w) | 0;
+                        const x = i - y * w;
+                        const pLum = sampleLocalPaperLum(x, y);
+                        const p = i * 4;
+                        work[p] = pLum;
+                        work[p + 1] = pLum;
+                        work[p + 2] = pLum;
+                    }
+                }
+            }
+        }
+
+        // LAYER 2: Remove Handwriting (Blue / Red / Purple / Green ballpoint ink on quizzes & forms)
+        if (optHandwriting) {
+            for (let i = 0; i < N; i++) {
+                const p = i * 4;
+                const r = work[p], g = work[p + 1], b = work[p + 2];
+                const maxC = Math.max(r, g, b);
+                const minC = Math.min(r, g, b);
+                const sat = maxC - minC;
+                const isColoredPen =
+                    sat >= 28 && (
+                        (b > r + 20 && b > g + 10) || // Blue / Indigo pen
+                        (r > g + 26 && r > b + 20) || // Red / Magenta marking pen
+                        (g > r + 22 && g > b + 16)    // Green pen
+                    );
+                if (isColoredPen) {
+                    const y = (i / w) | 0;
+                    const x = i - y * w;
+                    const pLum = sampleLocalPaperLum(x, y);
+                    work[p] = pLum;
+                    work[p + 1] = pLum;
+                    work[p + 2] = pLum;
+                }
+            }
+        }
+
+        // LAYER 3: Screen Moiré Suppression (Chroma-channel 3x3 smoothing eliminates rainbow LCD fringes)
+        if (optMoire && w >= 8 && h >= 8) {
+            const Y = new Float32Array(N);
+            const Cr = new Float32Array(N);
+            const Cb = new Float32Array(N);
+            for (let i = 0; i < N; i++) {
+                const p = i * 4;
+                const yVal = 0.299 * work[p] + 0.587 * work[p + 1] + 0.114 * work[p + 2];
+                Y[i] = yVal;
+                Cr[i] = work[p] - yVal;
+                Cb[i] = work[p + 2] - yVal;
+            }
+            for (let y = 1; y < h - 1; y++) {
+                for (let x = 1; x < w - 1; x++) {
+                    const i = y * w + x;
+                    let sumCr = 0, sumCb = 0;
+                    for (let dy = -1; dy <= 1; dy++) {
+                        const row = (y + dy) * w + x;
+                        sumCr += Cr[row - 1] + Cr[row] + Cr[row + 1];
+                        sumCb += Cb[row - 1] + Cb[row] + Cb[row + 1];
+                    }
+                    const avgCr = sumCr / 9;
+                    const avgCb = sumCb / 9;
+                    const yVal = Y[i];
+                    const r = yVal + avgCr;
+                    const b = yVal + avgCb;
+                    const g = (yVal - 0.299 * r - 0.114 * b) / 0.587;
+                    const p = i * 4;
+                    work[p]     = Math.max(0, Math.min(255, r));
+                    work[p + 1] = Math.max(0, Math.min(255, g));
+                    work[p + 2] = Math.max(0, Math.min(255, b));
+                }
+            }
+        }
+
+        // LAYER 4: Shadows & Glare Recovery + Base 2D Illumination Flattening
+        if (optGlare) {
+            // Dehaze washed-out mid-dark ink strokes inside flash glare regions
+            for (let i = 0; i < N; i++) {
+                const p = i * 4;
+                const lum = 0.299 * work[p] + 0.587 * work[p + 1] + 0.114 * work[p + 2];
+                if (lum > 70 && lum < 175) {
+                    // Gently deepen glare-veiled text strokes
+                    const factor = 0.90;
+                    work[p]     = Math.max(0, work[p] * factor);
+                    work[p + 1] = Math.max(0, work[p + 1] * factor);
+                    work[p + 2] = Math.max(0, work[p + 2] * factor);
+                }
+            }
+        }
+
+        const effectiveBgMode = (optGlare || optCreases || optBleed) && enhanceOptions.bgMode === 'original'
+            ? 'white_bg'
+            : (enhanceOptions.bgMode || 'white_bg');
+
+        const flattened = flattenAndEnhanceBuffer(work, w, h, {
+            ...enhanceOptions,
+            bgMode: effectiveBgMode
+        }).data;
+
+        // LAYER 5 & 6: Creases/Stains Smoothing & Reverse-Side Bleed-Through Suppression
+        if ((optCreases || optBleed) && w >= 8 && h >= 8) {
+            const lumArr = new Float32Array(N);
+            for (let i = 0; i < N; i++) {
+                const p = i * 4;
+                lumArr[i] = 0.299 * flattened[p] + 0.587 * flattened[p + 1] + 0.114 * flattened[p + 2];
+            }
+
+            for (let y = 1; y < h - 1; y++) {
+                for (let x = 1; x < w - 1; x++) {
+                    const i = y * w + x;
+                    const p = i * 4;
+                    const r = flattened[p], g = flattened[p + 1], b = flattened[p + 2];
+                    const sat = Math.max(r, g, b) - Math.min(r, g, b);
+                    const lum = lumArr[i];
+
+                    const gx = Math.abs(lumArr[i + 1] - lumArr[i - 1]);
+                    const gy = Math.abs(lumArr[i + w] - lumArr[i - w]);
+                    const gMag = gx + gy;
+
+                    // Crease ridges & light tea/coffee stains have low edge gradient and moderate-high brightness
+                    if (optCreases && lum > 142 && gMag < 26 && sat < 72) {
+                        flattened[p] = 255;
+                        flattened[p + 1] = 255;
+                        flattened[p + 2] = 255;
+                        continue;
+                    }
+
+                    // Faint reverse-side bleed-through ghost text
+                    if (optBleed && lum > 168 && sat < 36) {
+                        flattened[p] = 255;
+                        flattened[p + 1] = 255;
+                        flattened[p + 2] = 255;
+                    }
+                }
+            }
+        }
+
+        return { width: w, height: h, data: flattened };
+    }
+
+    /**
+     * Smart Inpaint Eraser Brush: seamlessly erases stains, fingers, staples, or marks
+     * inside circle (cx, cy, radius) using surrounding paper background color.
+     */
+    function inpaintBrushStrokeBuffer(rgba, w, h, cx, cy, radius = 18) {
+        const rOuter = Math.max(4, Math.round(radius));
+        const ringMin = rOuter + 1;
+        const ringMax = rOuter + 7;
+        const ringR = [], ringG = [], ringB = [];
+
+        const x0 = Math.max(0, Math.floor(cx - ringMax));
+        const x1 = Math.min(w - 1, Math.ceil(cx + ringMax));
+        const y0 = Math.max(0, Math.floor(cy - ringMax));
+        const y1 = Math.min(h - 1, Math.ceil(cy + ringMax));
+
+        for (let y = y0; y <= y1; y += 2) {
+            for (let x = x0; x <= x1; x += 2) {
+                const d = Math.hypot(x - cx, y - cy);
+                if (d >= ringMin && d <= ringMax) {
+                    const p = (y * w + x) * 4;
+                    ringR.push(rgba[p]);
+                    ringG.push(rgba[p + 1]);
+                    ringB.push(rgba[p + 2]);
+                }
+            }
+        }
+
+        let fillR = 255, fillG = 255, fillB = 255;
+        if (ringR.length >= 4) {
+            ringR.sort((a, b) => a - b);
+            ringG.sort((a, b) => a - b);
+            ringB.sort((a, b) => a - b);
+            const idx78 = Math.min(ringR.length - 1, Math.floor(ringR.length * 0.78));
+            fillR = Math.max(220, ringR[idx78]);
+            fillG = Math.max(220, ringG[idx78]);
+            fillB = Math.max(220, ringB[idx78]);
+        }
+
+        const bx0 = Math.max(0, Math.floor(cx - rOuter));
+        const bx1 = Math.min(w - 1, Math.ceil(cx + rOuter));
+        const by0 = Math.max(0, Math.floor(cy - rOuter));
+        const by1 = Math.min(h - 1, Math.ceil(cy + rOuter));
+
+        for (let y = by0; y <= by1; y++) {
+            for (let x = bx0; x <= bx1; x++) {
+                const d = Math.hypot(x - cx, y - cy);
+                if (d > rOuter) continue;
+                // Smooth feathered edge on outer 25% of brush radius
+                const alpha = d <= rOuter * 0.75 ? 1 : 1 - (d - rOuter * 0.75) / (rOuter * 0.25 + 1e-4);
+                const p = (y * w + x) * 4;
+                rgba[p]     = Math.round(rgba[p] + (fillR - rgba[p]) * alpha);
+                rgba[p + 1] = Math.round(rgba[p + 1] + (fillG - rgba[p + 1]) * alpha);
+                rgba[p + 2] = Math.round(rgba[p + 2] + (fillB - rgba[p + 2]) * alpha);
+            }
+        }
+        return rgba;
+    }
+
+    function inpaintCanvasBrush(canvas, cx, cy, radius = 18) {
+        const ctx = canvas.getContext('2d');
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        inpaintBrushStrokeBuffer(img.data, canvas.width, canvas.height, cx, cy, radius);
+        ctx.putImageData(img, 0, 0);
+        return canvas;
+    }
+
     function enhanceDocumentCanvas(sourceCanvas, options = {}) {
         const fineRotate = Number(options.fineRotate) || 0;
         const w = sourceCanvas.width;
@@ -1536,7 +1860,20 @@
         }
 
         const rawImg = ctx.getImageData(0, 0, w, h);
-        const enhanced = flattenAndEnhanceBuffer(rawImg.data, w, h, options);
+        const omni = options.omniFix;
+        const hasOmni = omni && (
+            omni.removeFingerOcclusion ||
+            omni.removeHandwriting ||
+            omni.removeScreenMoire ||
+            omni.removeShadowsAndGlare ||
+            omni.removeCreasesAndStains ||
+            omni.removeBleedThrough
+        );
+
+        const enhanced = hasOmni
+            ? applyOmniFixBuffer(rawImg.data, w, h, omni, options)
+            : flattenAndEnhanceBuffer(rawImg.data, w, h, options);
+
         ctx.putImageData(new ImageData(enhanced.data, w, h), 0, 0);
         return workCanvas;
     }
@@ -1560,6 +1897,9 @@
         warpPerspectiveBuffer,
         detectTextDeskewAngleFromPixels,
         flattenAndEnhanceBuffer,
+        applyOmniFixBuffer,
+        inpaintBrushStrokeBuffer,
+        inpaintCanvasBrush,
         scoreFrontVsBackFromPixels,
         formatCleanPdfFilename,
         detectDocumentQuadCanvas,

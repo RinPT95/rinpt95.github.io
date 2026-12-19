@@ -1,6 +1,6 @@
 /**
- * ScanRinPro v2.0.0 — Main Application Controller
- * [LOCKED & VERIFIED] Adaptive PC Studio & Smartphone (Android/iOS) HTTP Engine
+ * ScanRinPro v3.0.0 — Main Application Controller
+ * [LOCKED & VERIFIED] Adaptive PC Document Hub (No-Webcam) & Smartphone AI Scanner Engine
  *
  * Modules:
  * 1. Adaptive Device Detector (PC Full Studio vs Mobile Liquid Glass App Shell)
@@ -20,7 +20,7 @@
             'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
 
-    const APP_VERSION = '2.0.0';
+    const APP_VERSION = '3.0.0';
 
     const PRESETS = {
         cccd_exact:     { w: 85.6,  h: 53.98, rounded: true  },
@@ -50,20 +50,26 @@
 
     const appState = {
         version: APP_VERSION,
-        mode: 'a4',                   // 'a4' (Default Smart A4 Scan) | 'dual' (2-Sided A4)
-        theme: 'light',               // 'light' | 'dark'
-        layoutOverride: 'auto',       // 'auto' | 'desktop' | 'mobile'
+        mode: 'a4',
+        theme: 'light',
+        layoutOverride: 'auto',
         device: {
-            platform: 'desktop',      // 'ios' | 'android' | 'desktop'
+            platform: 'desktop',
             effectiveLayout: 'desktop',
             hasSecureCamera: false,
             supportsWebShareFiles: false
         },
-        mobileDualPane: 'front',      // 'front' | 'back' | 'preview'
+        mobileDualPane: 'front',
 
         // Mode 1: Smart A4 Document Pages
         multiPages: [],
         selectedPageId: null,
+        compareActive: false,
+        compareSplitPct: 50,
+        signatures: [],
+        activeVaultFolder: 'all',
+        eraserUndoStack: [],
+        lastTranslatedCanvas: null,
 
         // Mode 2: Dual-Side Document / ID Card Composer
         activeStage: 'front',
@@ -84,11 +90,11 @@
         },
 
         // 4-Corner Crop Modal Context
-        cropTarget: null,             // { type: 'a4', id } | { type: 'dual', side }
+        cropTarget: null,
         cropDragIdx: -1,
 
-        // Live AI Camera Context
-        cameraTarget: 'a4',           // 'a4' | 'front' | 'back'
+        // Live AI Camera Context (Smartphone Only)
+        cameraTarget: 'a4',
         cameraStream: null,
         cameraFacing: 'environment',
         cameraAiTimer: null,
@@ -284,6 +290,11 @@
         const ext = ((file.name || '').split('.').pop() || '').toLowerCase();
         let blob = file;
 
+        if (['docx', 'xlsx', 'xls', 'csv', 'txt'].includes(ext) && window.PdfToolbox) {
+            setStatus(`Đang chuyển đổi tệp văn phòng (${file.name}) sang trang A4...`, 'busy');
+            return await PdfToolbox.convertOfficeFileToCanvases(file);
+        }
+
         if (ext === 'heic' || ext === 'heif' || file.type === 'image/heic' || file.type === 'image/heif') {
             setStatus(`Đang giải mã ảnh iPhone HEIC (${file.name})...`, 'busy');
             if (typeof heic2any === 'undefined') {
@@ -470,6 +481,7 @@
             rawCanvas: raw,
             warpedCanvas: null,
             processedCanvas: null,
+            beforeDataUrl: '',
             dataUrl: '',
             corners,
             aiConfidence: confidence,
@@ -479,6 +491,16 @@
             bgMode: autoScan ? globalBg : 'original',
             brightness: 0,
             contrast: 0,
+            omniFix: {
+                removeShadowsAndGlare: autoScan && !isFromPdf,
+                removeCreasesAndStains: false,
+                removeFingerOcclusion: autoScan && !isFromPdf,
+                removeBleedThrough: false,
+                removeScreenMoire: false,
+                removeHandwriting: false
+            },
+            ocrResult: null,
+            ocrText: '',
             maxEdge
         };
 
@@ -506,8 +528,9 @@
             pageObj.corners,
             aspectInfo.targetW,
             aspectInfo.targetH,
-            true // Catmull-Rom Bicubic sharp text preservation
+            true
         );
+        pageObj.beforeDataUrl = pageObj.warpedCanvas.toDataURL('image/jpeg', 0.85);
 
         if (runAutoContentDeskew) {
             pageObj.fineRotate = VisionAI.detectTextDeskewCanvas(pageObj.warpedCanvas, 5.5);
@@ -519,7 +542,8 @@
             fineRotate: pageObj.fineRotate,
             bgMode: pageObj.bgMode,
             brightness: pageObj.brightness,
-            contrast: pageObj.contrast
+            contrast: pageObj.contrast,
+            omniFix: pageObj.omniFix
         });
         pageObj.dataUrl = pageObj.processedCanvas.toDataURL('image/jpeg', 0.93);
     }
@@ -557,15 +581,21 @@
         document.getElementById('a4ActivePageTitle').textContent = `Trang ${idx}/${count} — ${page.name}`;
         document.getElementById('a4ActivePreviewImg').src = page.dataUrl;
 
+        const beforeImg = document.getElementById('compareBeforeImg');
+        if (beforeImg) {
+            beforeImg.src = page.beforeDataUrl || page.warpedCanvas?.toDataURL('image/jpeg', 0.85) || page.dataUrl;
+        }
+
         const w = page.processedCanvas.width;
         const h = page.processedCanvas.height;
         const isStdA4 = page.paperType === 'a4';
         const skewTxt = Math.abs(page.fineRotate) > 0.04 ? ` • Căn chữ ${page.fineRotate > 0 ? '+' : ''}${page.fineRotate}°` : '';
+        const sigTxt = appState.signatures.length ? ` • ✍ ${appState.signatures.length} chữ ký` : '';
         const aiTxt = page.aiConfidence > 0.35
             ? `AI Bắt 4 Điểm (${Math.round(page.aiConfidence * 100)}%)`
             : 'Khung trang đầy đủ';
         document.getElementById('a4AiBadge').textContent =
-            `${aiTxt} • ${isStdA4 ? 'Chuẩn A4 Không Méo' : 'Tỷ lệ 3D chuẩn'} (${w}×${h}px)${skewTxt}`;
+            `${aiTxt} • ${isStdA4 ? 'Chuẩn A4 Không Méo' : 'Tỷ lệ 3D chuẩn'} (${w}×${h}px)${skewTxt}${sigTxt}`;
 
         document.getElementById('a4PageAspectMode').value = page.aspectMode;
         document.getElementById('a4PageBgMode').value = page.bgMode;
@@ -575,6 +605,24 @@
         document.getElementById('a4BrightVal').textContent = page.brightness;
         document.getElementById('a4ContrastSlider').value = page.contrast;
         document.getElementById('a4ContrastVal').textContent = page.contrast;
+
+        // Sync OmniFix 6-layer checkboxes
+        const omni = page.omniFix || {};
+        const mapOmni = [
+            ['chkOmniGlare', 'pillOmniGlare', 'removeShadowsAndGlare'],
+            ['chkOmniCreases', 'pillOmniCreases', 'removeCreasesAndStains'],
+            ['chkOmniFinger', 'pillOmniFinger', 'removeFingerOcclusion'],
+            ['chkOmniBleed', 'pillOmniBleed', 'removeBleedThrough'],
+            ['chkOmniMoire', 'pillOmniMoire', 'removeScreenMoire'],
+            ['chkOmniHandwriting', 'pillOmniHandwriting', 'removeHandwriting']
+        ];
+        for (const [chkId, pillId, field] of mapOmni) {
+            const chk = document.getElementById(chkId);
+            const pill = document.getElementById(pillId);
+            const on = Boolean(omni[field]);
+            if (chk) chk.checked = on;
+            if (pill) pill.classList.toggle('active', on);
+        }
     }
 
     function openSelectedA4CropModal() {
@@ -1334,9 +1382,13 @@
         appState.cameraTarget = target; // 'a4' | 'front' | 'back'
         detectDeviceProfile();
 
-        // Crucial HTTP Mobile Innovation:
-        // On Android & iOS opened over plain http://<LAN_IP>:8080, browsers disable getUserMedia.
-        // Automatically launch the phone's Native OS Hardware Camera (12MP-48MP HDR) with zero error!
+        // v3.0 PC Mode Specification: Desktop is dedicated to management, editing & conversion (no direct webcam scan)
+        if (appState.device.effectiveLayout === 'desktop') {
+            showToast('Bản Máy tính chuyên dùng quản lý, chỉnh sửa & chuyển đổi tệp — Hãy quét bằng Điện thoại!');
+            openQrConnectModal();
+            return;
+        }
+
         if (!appState.device.hasSecureCamera && (appState.device.platform === 'ios' || appState.device.platform === 'android')) {
             if (target === 'a4') {
                 document.getElementById('nativeCamA4Input').click();
@@ -1952,14 +2004,24 @@
     }
 
     function buildMultiModeJsPdfDocument() {
-        const orientOpt = document.getElementById('mpOrient').value;
-        const fitMode   = document.getElementById('mpFitMode').value;
-        const marginMm  = Math.max(0, parseFloat(document.getElementById('mpMarginMm').value) || 0);
-        const dpi       = parseInt(document.getElementById('mpDpi').value, 10) || 300;
+        const orientOpt   = document.getElementById('mpOrient').value;
+        const fitMode     = document.getElementById('mpFitMode').value;
+        const marginMm    = Math.max(0, parseFloat(document.getElementById('mpMarginMm').value) || 0);
+        const dpi         = parseInt(document.getElementById('mpDpi').value, 10) || 300;
+        const compressLvl = document.getElementById('mpCompressMode')?.value || 'high_quality';
+        const rangeStr    = document.getElementById('mpPageRange')?.value || '';
+        const password    = document.getElementById('mpPdfPassword')?.value || '';
+        const watermark   = document.getElementById('mpWatermarkText')?.value || '';
+
         const { jsPDF } = window.jspdf;
+        const indices = window.PdfToolbox
+            ? PdfToolbox.parsePageRange(rangeStr, appState.multiPages.length)
+            : appState.multiPages.map((_, i) => i);
+
         let doc = null;
 
-        appState.multiPages.forEach((page, idx) => {
+        indices.forEach((origIdx, outIdx) => {
+            const page = appState.multiPages[origIdx];
             const c = page.processedCanvas;
             let pageOrient = orientOpt;
             if (orientOpt === 'auto') {
@@ -1968,8 +2030,10 @@
             const pageW = pageOrient === 'landscape' ? 297 : 210;
             const pageH = pageOrient === 'landscape' ? 210 : 297;
 
-            if (idx === 0) {
-                doc = new jsPDF({ orientation: pageOrient, unit: 'mm', format: 'a4', compress: true });
+            if (outIdx === 0) {
+                doc = window.PdfToolbox
+                    ? PdfToolbox.createConfiguredJsPdf(jsPDF, pageOrient, { userPassword: password })
+                    : new jsPDF({ orientation: pageOrient, unit: 'mm', format: 'a4', compress: true });
             } else {
                 doc.addPage('a4', pageOrient);
             }
@@ -1979,30 +2043,13 @@
             const imgRatio = c.width / c.height;
             const boxRatio = availW / availH;
 
+            let drawW, drawH, dx, dy;
             if (fitMode === 'fill') {
-                const maxSide = 7016;
-                let fw = Math.round((pageW / 25.4) * dpi);
-                let fh = Math.round((pageH / 25.4) * dpi);
-                if (fw > maxSide || fh > maxSide) {
-                    const r = Math.min(maxSide / fw, maxSide / fh);
-                    fw = Math.round(fw * r);
-                    fh = Math.round(fh * r);
-                }
-                const fillCanvas = document.createElement('canvas');
-                fillCanvas.width = fw;
-                fillCanvas.height = fh;
-                const fctx = fillCanvas.getContext('2d');
-                fctx.fillStyle = '#ffffff';
-                fctx.fillRect(0, 0, fw, fh);
-                const scaleCover = Math.max(fw / c.width, fh / c.height);
-                const sw = c.width * scaleCover;
-                const sh = c.height * scaleCover;
-                fctx.imageSmoothingEnabled = true;
-                fctx.imageSmoothingQuality = 'high';
-                fctx.drawImage(c, (fw - sw) * 0.5, (fh - sh) * 0.5, sw, sh);
-                doc.addImage(fillCanvas.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, pageW, pageH);
+                drawW = pageW;
+                drawH = pageH;
+                dx = 0;
+                dy = 0;
             } else {
-                let drawW, drawH;
                 if (imgRatio > boxRatio) {
                     drawW = availW;
                     drawH = availW / imgRatio;
@@ -2010,11 +2057,23 @@
                     drawH = availH;
                     drawW = availH * imgRatio;
                 }
-                const dx = (pageW - drawW) * 0.5;
-                const dy = (pageH - drawH) * 0.5;
-                const imgData = renderCardForPdfAtDpi(c, drawW, drawH, 0, dpi, false);
-                doc.addImage(imgData, 'JPEG', dx, dy, drawW, drawH);
+                dx = (pageW - drawW) * 0.5;
+                dy = (pageH - drawH) * 0.5;
             }
+
+            const imgData = window.PdfToolbox
+                ? PdfToolbox.composePageForPdfExport(c, origIdx, indices.length, {
+                    dpi,
+                    compressionLevel: compressLvl,
+                    drawWmm: drawW,
+                    drawHmm: drawH,
+                    watermarkText: watermark,
+                    signatures: appState.signatures,
+                    isLastSelected: outIdx === indices.length - 1
+                })
+                : renderCardForPdfAtDpi(c, drawW, drawH, 0, dpi, false);
+
+            doc.addImage(imgData, 'JPEG', dx, dy, drawW, drawH);
         });
 
         return doc;
@@ -2023,7 +2082,7 @@
     function exportMultiModePDF() {
         if (!appState.multiPages.length) {
             setStatus('Chưa có trang tài liệu nào để xuất PDF.', 'error');
-            showToast('Hãy quét hoặc thêm ít nhất 1 trang A4!');
+            showToast('Hãy thêm ít nhất 1 trang tài liệu!');
             return;
         }
         if (!window.jspdf) {
@@ -2032,19 +2091,20 @@
         }
 
         const dpi = parseInt(document.getElementById('mpDpi').value, 10) || 300;
+        const hasPwd = Boolean((document.getElementById('mpPdfPassword')?.value || '').trim());
         const cleanFilename = VisionAI.formatCleanPdfFilename(
             document.getElementById('mpPdfFilename').value,
             'Tai lieu scan A4'
         );
         updateCleanNameHints(true);
-        setStatus(`Đang kết xuất ${appState.multiPages.length} trang A4 ra PDF (${dpi} DPI): "${cleanFilename}"...`, 'busy');
+        setStatus(`Đang kết xuất PDF${hasPwd ? ' (Đã mã hóa mật khẩu)' : ''} (${dpi} DPI): "${cleanFilename}"...`, 'busy');
 
         setTimeout(() => {
             try {
                 const doc = buildMultiModeJsPdfDocument();
                 downloadPdfBlobCleanName(doc, cleanFilename);
                 toggleMobileInspectorSheet(false);
-                setStatus(`Đã xuất PDF thành công: "${cleanFilename}" (${appState.multiPages.length} trang, ${dpi} DPI).`);
+                setStatus(`Đã xuất PDF thành công: "${cleanFilename}"${hasPwd ? ' 🔒 Đã khóa mật khẩu' : ''}.`);
                 showToast(`Đã xuất: ${cleanFilename}`);
             } catch (err) {
                 console.error(err);
@@ -2056,7 +2116,7 @@
 
     function shareMultiModePDF() {
         if (!appState.multiPages.length) {
-            showToast('Hãy quét hoặc thêm ít nhất 1 trang A4!');
+            showToast('Hãy thêm ít nhất 1 trang A4!');
             return;
         }
         const cleanFilename = VisionAI.formatCleanPdfFilename(
@@ -2079,12 +2139,12 @@
         const dpi = appState.config.dpi;
         const layout = computeDualA4LayoutMm();
         const { jsPDF } = window.jspdf;
-        const doc = new jsPDF({
-            orientation: layout.isPortrait ? 'portrait' : 'landscape',
-            unit: 'mm',
-            format: 'a4',
-            compress: true
-        });
+        const pwd = document.getElementById('dualPdfPassword')?.value || '';
+        const orient = layout.isPortrait ? 'portrait' : 'landscape';
+
+        const doc = window.PdfToolbox
+            ? PdfToolbox.createConfiguredJsPdf(jsPDF, orient, { userPassword: pwd })
+            : new jsPDF({ orientation: orient, unit: 'mm', format: 'a4', compress: true });
 
         if (appState.front.processedCanvas) {
             const imgData = renderCardForPdfAtDpi(
@@ -2516,6 +2576,1084 @@
     }
 
     /* =========================================================================
+       11B. v3.0 STUDIO SUITE: OMNIFIX, ERASER, OCR 41 LANGS, IMAGE TRANSLATE,
+            E-SIGNATURE, BI-DIRECTIONAL OFFICE CONVERT & VAULT CLOUD SYNC
+       ========================================================================= */
+
+    function downloadBlobCleanName(blob, cleanFilename) {
+        const safeName = String(cleanFilename || 'Tai lieu scan A4').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = safeName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 12000);
+    }
+
+    function dataUrlToCanvas(dataUrl) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => {
+                const c = document.createElement('canvas');
+                c.width = img.naturalWidth || img.width || 1240;
+                c.height = img.naturalHeight || img.height || 1754;
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, c.width, c.height);
+                ctx.drawImage(img, 0, 0);
+                resolve(c);
+            };
+            img.onerror = () => reject(new Error('Không thể khôi phục trang ảnh từ dữ liệu lưu trữ.'));
+            img.src = dataUrl;
+        });
+    }
+
+    /* --- 11B.1 OmniFix 6-Layer AI Cleaning & Before/After Split Slider --- */
+
+    function toggleOmniFixDrawer() {
+        const drawer = document.getElementById('omniFixDrawer');
+        const btn = document.getElementById('btnToggleOmniFix');
+        if (!drawer) return;
+        const willOpen = drawer.classList.contains('hidden');
+        drawer.classList.toggle('hidden', !willOpen);
+        if (btn) btn.classList.toggle('btn-primary', willOpen);
+    }
+
+    function onOmniFixToggleChange() {
+        const page = getSelectedA4Page();
+        if (!page) return;
+        page.omniFix = {
+            removeShadowsAndGlare: Boolean(document.getElementById('chkOmniGlare')?.checked),
+            removeCreasesAndStains: Boolean(document.getElementById('chkOmniCreases')?.checked),
+            removeFingerOcclusion: Boolean(document.getElementById('chkOmniFinger')?.checked),
+            removeBleedThrough: Boolean(document.getElementById('chkOmniBleed')?.checked),
+            removeScreenMoire: Boolean(document.getElementById('chkOmniMoire')?.checked),
+            removeHandwriting: Boolean(document.getElementById('chkOmniHandwriting')?.checked)
+        };
+        reprocessA4PageEnhancement(page);
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+    }
+
+    function applyCurrentOmniFixToAllPages() {
+        const active = getSelectedA4Page();
+        if (!active || !appState.multiPages.length) return;
+        const template = Object.assign({}, active.omniFix || {});
+        appState.multiPages.forEach(p => {
+            p.omniFix = Object.assign({}, template);
+            reprocessA4PageEnhancement(p);
+        });
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+        showToast(`Đã áp dụng OmniFix AI cho toàn bộ ${appState.multiPages.length} trang!`);
+    }
+
+    function updateCompareSplitVisual(pct) {
+        const clamped = Math.max(4, Math.min(96, Number(pct) || 50));
+        appState.compareSplitPct = clamped;
+        const clip = document.getElementById('compareBeforeClip');
+        const line = document.getElementById('compareDividerLine');
+        if (clip) clip.style.clipPath = `inset(0 ${(100 - clamped).toFixed(2)}% 0 0)`;
+        if (line) line.style.left = `${clamped.toFixed(2)}%`;
+    }
+
+    function toggleCompareSlider(forceState) {
+        const page = getSelectedA4Page();
+        if (!page) {
+            showToast('Hãy thêm ít nhất 1 trang tài liệu để so sánh Trước/Sau!');
+            return;
+        }
+        const next = typeof forceState === 'boolean' ? forceState : !appState.compareActive;
+        appState.compareActive = next;
+        const overlay = document.getElementById('compareSplitOverlay');
+        const btn = document.getElementById('btnToggleCompare');
+        if (overlay) overlay.classList.toggle('hidden', !next);
+        if (btn) btn.classList.toggle('btn-primary', next);
+        if (next) {
+            syncActiveA4StageUI();
+            updateCompareSplitVisual(appState.compareSplitPct);
+            showToast('Kéo thanh trượt ‹ › để đối chiếu Trước và Sau làm sạch AI');
+        }
+    }
+
+    function setupCompareSliderEvents() {
+        const box = document.getElementById('a4PreviewStageBox');
+        const line = document.getElementById('compareDividerLine');
+        if (!box || !line) return;
+
+        let dragging = false;
+        const updateFromEvent = (e) => {
+            const pt = e.touches ? e.touches[0] : e;
+            const rect = box.getBoundingClientRect();
+            if (!rect.width) return;
+            const pct = ((pt.clientX - rect.left) / rect.width) * 100;
+            updateCompareSplitVisual(pct);
+        };
+
+        const onStart = (e) => {
+            if (!appState.compareActive) return;
+            dragging = true;
+            e.preventDefault();
+            updateFromEvent(e);
+        };
+        const onMove = (e) => {
+            if (!dragging) return;
+            e.preventDefault();
+            updateFromEvent(e);
+        };
+        const onEnd = () => { dragging = false; };
+
+        line.addEventListener('mousedown', onStart);
+        box.addEventListener('mousedown', (e) => { if (appState.compareActive) onStart(e); });
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onEnd);
+
+        line.addEventListener('touchstart', onStart, { passive: false });
+        box.addEventListener('touchstart', (e) => { if (appState.compareActive) onStart(e); }, { passive: false });
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('touchend', onEnd);
+    }
+
+    /* --- 11B.2 Smart Inpaint Eraser Modal (Remove Fingers, Stains, Staples) --- */
+
+    let _eraserDrawing = false;
+    let _eraserLastPt = null;
+
+    function openEraserModal() {
+        const page = getSelectedA4Page();
+        if (!page || !page.warpedCanvas) {
+            showToast('Hãy chọn 1 trang tài liệu trước khi mở Cọ tẩy AI!');
+            return;
+        }
+        const work = document.getElementById('eraserWorkCanvas');
+        work.width = page.warpedCanvas.width;
+        work.height = page.warpedCanvas.height;
+        work.getContext('2d').drawImage(page.warpedCanvas, 0, 0);
+        appState.eraserUndoStack = [];
+        document.getElementById('eraserModal').classList.remove('hidden');
+    }
+
+    function closeEraserModal() {
+        _eraserDrawing = false;
+        _eraserLastPt = null;
+        appState.eraserUndoStack = [];
+        document.getElementById('eraserModal')?.classList.add('hidden');
+    }
+
+    function undoEraserStroke() {
+        if (!appState.eraserUndoStack.length) {
+            showToast('Không còn thao tác tẩy nào để hoàn tác.');
+            return;
+        }
+        const work = document.getElementById('eraserWorkCanvas');
+        const snap = appState.eraserUndoStack.pop();
+        work.getContext('2d').putImageData(snap, 0, 0);
+    }
+
+    function applyEraserResult() {
+        const page = getSelectedA4Page();
+        const work = document.getElementById('eraserWorkCanvas');
+        if (!page || !work || !work.width) {
+            closeEraserModal();
+            return;
+        }
+        page.warpedCanvas = cloneCanvas(work);
+        reprocessA4PageEnhancement(page);
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+        closeEraserModal();
+        setStatus('Đã áp dụng Cọ tẩy thông minh AI và làm phẳng nền trang.');
+        showToast('Đã lưu kết quả tẩy sạch!');
+    }
+
+    function setupEraserCanvasEvents() {
+        const work = document.getElementById('eraserWorkCanvas');
+        if (!work) return;
+
+        const mapPointAndRadius = (e) => {
+            const pt = e.touches ? e.touches[0] : e;
+            const rect = work.getBoundingClientRect();
+            const scaleX = work.width / Math.max(1, rect.width);
+            const scaleY = work.height / Math.max(1, rect.height);
+            const x = Math.max(0, Math.min(work.width - 1, (pt.clientX - rect.left) * scaleX));
+            const y = Math.max(0, Math.min(work.height - 1, (pt.clientY - rect.top) * scaleY));
+            const uiRadius = parseInt(document.getElementById('eraserRadiusSlider')?.value, 10) || 24;
+            const radius = Math.max(6, Math.round(uiRadius * ((scaleX + scaleY) * 0.5)));
+            return { x, y, radius };
+        };
+
+        const startStroke = (e) => {
+            if (!work.width) return;
+            e.preventDefault();
+            const ctx = work.getContext('2d');
+            if (appState.eraserUndoStack.length >= 10) appState.eraserUndoStack.shift();
+            appState.eraserUndoStack.push(ctx.getImageData(0, 0, work.width, work.height));
+            _eraserDrawing = true;
+            const p = mapPointAndRadius(e);
+            VisionAI.inpaintCanvasBrush(work, p.x, p.y, p.radius);
+            _eraserLastPt = p;
+        };
+
+        const moveStroke = (e) => {
+            if (!_eraserDrawing) return;
+            e.preventDefault();
+            const p = mapPointAndRadius(e);
+            if (_eraserLastPt) {
+                const dist = Math.hypot(p.x - _eraserLastPt.x, p.y - _eraserLastPt.y);
+                const step = Math.max(3, p.radius * 0.36);
+                const steps = Math.max(1, Math.ceil(dist / step));
+                for (let i = 1; i <= steps; i++) {
+                    const t = i / steps;
+                    VisionAI.inpaintCanvasBrush(
+                        work,
+                        _eraserLastPt.x + (p.x - _eraserLastPt.x) * t,
+                        _eraserLastPt.y + (p.y - _eraserLastPt.y) * t,
+                        p.radius
+                    );
+                }
+            } else {
+                VisionAI.inpaintCanvasBrush(work, p.x, p.y, p.radius);
+            }
+            _eraserLastPt = p;
+        };
+
+        const endStroke = () => {
+            _eraserDrawing = false;
+            _eraserLastPt = null;
+        };
+
+        work.addEventListener('mousedown', startStroke);
+        window.addEventListener('mousemove', moveStroke);
+        window.addEventListener('mouseup', endStroke);
+        work.addEventListener('touchstart', startStroke, { passive: false });
+        window.addEventListener('touchmove', moveStroke, { passive: false });
+        window.addEventListener('touchend', endStroke);
+    }
+
+    /* --- 11B.3 41-Language OCR & In-Place Image Translation Studio --- */
+
+    function initOcrAndTranslateSelects() {
+        const ocrSel = document.getElementById('ocrLangSelect');
+        const trSel = document.getElementById('translateTargetSelect');
+        if (ocrSel && window.OcrTranslate) {
+            ocrSel.innerHTML = OcrTranslate.OCR_LANGUAGES.map(l =>
+                `<option value="${escapeHtml(l.code)}">${escapeHtml(l.label)}</option>`
+            ).join('');
+        }
+        if (trSel && window.OcrTranslate) {
+            trSel.innerHTML = OcrTranslate.TRANSLATE_TARGETS.map(t =>
+                `<option value="${escapeHtml(t.code)}">${escapeHtml(t.label)}</option>`
+            ).join('');
+            trSel.value = 'en';
+        }
+        const ocrArea = document.getElementById('ocrResultText');
+        if (ocrArea) {
+            ocrArea.addEventListener('input', () => {
+                const page = getSelectedA4Page();
+                if (page) page.ocrText = ocrArea.value;
+            });
+        }
+    }
+
+    function getActiveOcrTarget() {
+        if (appState.mode === 'a4') {
+            const page = getSelectedA4Page();
+            return page ? { canvas: page.processedCanvas, page } : null;
+        }
+        const slot = appState[appState.activeStage]?.processedCanvas
+            ? appState[appState.activeStage]
+            : (appState.front.processedCanvas ? appState.front : appState.back);
+        return slot && slot.processedCanvas ? { canvas: slot.processedCanvas, page: slot } : null;
+    }
+
+    function updateOcrProgressUI(visible, label = '', pct = 0) {
+        const box = document.getElementById('ocrProgressBox');
+        const lbl = document.getElementById('ocrProgressLabel');
+        const pctEl = document.getElementById('ocrProgressPct');
+        const fill = document.getElementById('ocrProgressFill');
+        if (!box) return;
+        box.classList.toggle('hidden', !visible);
+        if (lbl) lbl.textContent = label;
+        if (pctEl) pctEl.textContent = `${Math.round(pct)}%`;
+        if (fill) fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    }
+
+    function openOcrModal() {
+        const target = getActiveOcrTarget();
+        if (!target) {
+            showToast('Hãy nạp ít nhất 1 trang tài liệu trước khi chạy OCR & Dịch ảnh!');
+            return;
+        }
+        const ocrArea = document.getElementById('ocrResultText');
+        const chip = document.getElementById('ocrConfChip');
+        if (ocrArea) ocrArea.value = target.page.ocrText || '';
+        if (chip) {
+            chip.textContent = target.page.ocrResult
+                ? `Độ chính xác ${Math.round(target.page.ocrResult.confidence || 0)}%`
+                : 'Sẵn sàng nhận diện (41 ngôn ngữ)';
+        }
+        document.getElementById('ocrModal').classList.remove('hidden');
+    }
+
+    function closeOcrModal() {
+        document.getElementById('ocrModal')?.classList.add('hidden');
+        updateOcrProgressUI(false);
+    }
+
+    async function runOcrOnCurrentPage() {
+        const target = getActiveOcrTarget();
+        if (!target || !window.OcrTranslate) {
+            showToast('Chưa có trang tài liệu để nhận diện chữ.');
+            return null;
+        }
+        const lang = document.getElementById('ocrLangSelect')?.value || 'vie+eng';
+        const btn = document.getElementById('btnRunOcrPage');
+        if (btn) btn.disabled = true;
+        updateOcrProgressUI(true, 'Đang khởi chạy Engine OCR 41 ngôn ngữ...', 5);
+
+        try {
+            const res = await OcrTranslate.recognizeCanvasOcr(target.canvas, lang, (prog) => {
+                updateOcrProgressUI(true, prog.status || 'Đang đọc chữ AI...', prog.pct || 25);
+            });
+            target.page.ocrResult = res;
+            target.page.ocrText = res.fullText || '';
+            document.getElementById('ocrResultText').value = target.page.ocrText;
+            const chip = document.getElementById('ocrConfChip');
+            if (chip) {
+                chip.textContent = `Độ tin cậy ${Math.round(res.confidence || 0)}% • ${(res.lines || []).length} dòng`;
+                chip.classList.add('loaded');
+            }
+            setStatus(`Đã nhận diện OCR thành công (${(res.lines || []).length} dòng văn bản).`);
+            showToast('Đã trích xuất văn bản OCR thành công!');
+            return res;
+        } catch (err) {
+            setStatus('Lỗi nhận diện OCR: ' + err.message, 'error');
+            showToast('Lỗi OCR: ' + err.message);
+            return null;
+        } finally {
+            if (btn) btn.disabled = false;
+            setTimeout(() => updateOcrProgressUI(false), 600);
+        }
+    }
+
+    async function runOcrOnAllPages() {
+        if (!appState.multiPages.length || !window.OcrTranslate) {
+            return runOcrOnCurrentPage();
+        }
+        const lang = document.getElementById('ocrLangSelect')?.value || 'vie+eng';
+        const btn = document.getElementById('btnRunOcrAll');
+        if (btn) btn.disabled = true;
+        const combined = [];
+
+        try {
+            for (let i = 0; i < appState.multiPages.length; i++) {
+                const p = appState.multiPages[i];
+                const res = await OcrTranslate.recognizeCanvasOcr(p.processedCanvas, lang, (prog) => {
+                    const totalPct = ((i + (prog.pct || 0) / 100) / appState.multiPages.length) * 100;
+                    updateOcrProgressUI(true, `Trang ${i + 1}/${appState.multiPages.length}: ${prog.status}`, totalPct);
+                });
+                p.ocrResult = res;
+                p.ocrText = res.fullText || '';
+                combined.push(`--- TRANG ${i + 1}: ${p.name} ---\n${p.ocrText}`);
+            }
+            document.getElementById('ocrResultText').value = combined.join('\n\n');
+            document.getElementById('ocrConfChip').textContent = `Đã OCR ${appState.multiPages.length} trang`;
+            showToast(`Đã hoàn tất OCR toàn bộ ${appState.multiPages.length} trang!`);
+        } catch (err) {
+            showToast('Lỗi OCR hàng loạt: ' + err.message);
+        } finally {
+            if (btn) btn.disabled = false;
+            setTimeout(() => updateOcrProgressUI(false), 600);
+        }
+    }
+
+    function copyOcrText() {
+        const text = (document.getElementById('ocrResultText')?.value || '').trim();
+        if (!text) {
+            showToast('Chưa có văn bản OCR để sao chép!');
+            return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(() => showToast('Đã sao chép văn bản OCR vào Clipboard!'));
+        }
+    }
+
+    async function runImageTranslation() {
+        const target = getActiveOcrTarget();
+        if (!target || !window.OcrTranslate) return;
+
+        const btn = document.getElementById('btnRunImageTranslate');
+        if (btn) btn.disabled = true;
+
+        try {
+            let ocrRes = target.page.ocrResult;
+            if (!ocrRes || !Array.isArray(ocrRes.lines) || !ocrRes.lines.length) {
+                ocrRes = await runOcrOnCurrentPage();
+            }
+
+            const manualText = (document.getElementById('ocrResultText')?.value || '').trim();
+            const hasBoxes = ocrRes && Array.isArray(ocrRes.lines) && ocrRes.lines.length > 0;
+            const sourceLines = hasBoxes
+                ? ocrRes.lines.map(l => l.text)
+                : manualText.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+
+            if (!sourceLines.length) {
+                showToast('Không tìm thấy dòng chữ nào trên trang để dịch!');
+                return;
+            }
+
+            const targetLang = document.getElementById('translateTargetSelect')?.value || 'vi';
+            const ocrCode = document.getElementById('ocrLangSelect')?.value || 'vie+eng';
+            const langEntry = OcrTranslate.OCR_LANGUAGES.find(l => l.code === ocrCode);
+            const sourceIso = ocrCode === 'vie+eng' ? 'auto' : (langEntry?.iso || 'auto');
+
+            updateOcrProgressUI(true, 'Đang dịch thuật AI & phủ lớp chữ lên hình ảnh...', 55);
+            const translatedLines = await OcrTranslate.translateTextLines(sourceLines, targetLang, sourceIso);
+            document.getElementById('translatedResultText').value = translatedLines.join('\n');
+
+            if (hasBoxes) {
+                appState.lastTranslatedCanvas = OcrTranslate.renderTranslatedImageCanvas(
+                    target.canvas,
+                    ocrRes.lines,
+                    translatedLines
+                );
+                document.getElementById('translatedImagePreview').src =
+                    appState.lastTranslatedCanvas.toDataURL('image/jpeg', 0.93);
+                document.getElementById('translatedImgWrap').classList.remove('hidden');
+            }
+            updateOcrProgressUI(true, 'Đã hoàn tất Hình ảnh dịch!', 100);
+            showToast('Đã dịch văn bản & tạo Hình ảnh dịch thành công!');
+        } catch (err) {
+            setStatus('Lỗi dịch hình ảnh: ' + err.message, 'error');
+            showToast('Lỗi dịch: ' + err.message);
+        } finally {
+            if (btn) btn.disabled = false;
+            setTimeout(() => updateOcrProgressUI(false), 700);
+        }
+    }
+
+    function applyTranslatedImageToPage() {
+        const page = getSelectedA4Page();
+        if (!page || !appState.lastTranslatedCanvas) {
+            showToast('Chưa có ảnh dịch để áp dụng!');
+            return;
+        }
+        page.warpedCanvas = cloneCanvas(appState.lastTranslatedCanvas);
+        page.processedCanvas = cloneCanvas(appState.lastTranslatedCanvas);
+        page.dataUrl = page.processedCanvas.toDataURL('image/jpeg', 0.94);
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+        closeOcrModal();
+        showToast('Đã thay thế trang hiện tại bằng Hình ảnh đã dịch!');
+    }
+
+    function downloadTranslatedImage() {
+        if (!appState.lastTranslatedCanvas) return;
+        const base = document.getElementById('mpPdfFilename')?.value || 'Tai lieu scan A4';
+        const cleanName = PdfToolbox.formatCleanFilename(
+            base.replace(/\.pdf$/i, '') + ' Ban dich AI',
+            'jpg',
+            'Anh dich AI'
+        );
+        appState.lastTranslatedCanvas.toBlob((blob) => {
+            if (blob) {
+                downloadBlobCleanName(blob, cleanName);
+                showToast(`Đã tải ảnh dịch: ${cleanName}`);
+            }
+        }, 'image/jpeg', 0.94);
+    }
+
+    /* --- 11B.4 Electronic Signature & Transparent Stamp Studio --- */
+
+    let _sigDrawing = false;
+    let _sigHasInk = false;
+    let _sigLast = null;
+
+    function setupSignaturePadEvents() {
+        const pad = document.getElementById('sigPadCanvas');
+        if (!pad) return;
+        const ctx = pad.getContext('2d');
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3.0;
+        ctx.strokeStyle = document.getElementById('sigInkColor')?.value || '#0f3d99';
+
+        const getPt = (e) => {
+            const pt = e.touches ? e.touches[0] : e;
+            const rect = pad.getBoundingClientRect();
+            return {
+                x: (pt.clientX - rect.left) * (pad.width / Math.max(1, rect.width)),
+                y: (pt.clientY - rect.top) * (pad.height / Math.max(1, rect.height))
+            };
+        };
+
+        const down = (e) => {
+            e.preventDefault();
+            _sigDrawing = true;
+            _sigHasInk = true;
+            _sigLast = getPt(e);
+            ctx.strokeStyle = document.getElementById('sigInkColor')?.value || '#0f3d99';
+            ctx.beginPath();
+            ctx.moveTo(_sigLast.x, _sigLast.y);
+            ctx.lineTo(_sigLast.x + 0.1, _sigLast.y + 0.1);
+            ctx.stroke();
+        };
+
+        const move = (e) => {
+            if (!_sigDrawing) return;
+            e.preventDefault();
+            const cur = getPt(e);
+            const midX = (_sigLast.x + cur.x) * 0.5;
+            const midY = (_sigLast.y + cur.y) * 0.5;
+            ctx.beginPath();
+            ctx.moveTo(_sigLast.x, _sigLast.y);
+            ctx.quadraticCurveTo(_sigLast.x, _sigLast.y, midX, midY);
+            ctx.lineTo(cur.x, cur.y);
+            ctx.stroke();
+            _sigLast = cur;
+        };
+
+        const up = () => {
+            _sigDrawing = false;
+            _sigLast = null;
+        };
+
+        pad.addEventListener('mousedown', down);
+        window.addEventListener('mousemove', move);
+        window.addEventListener('mouseup', up);
+        pad.addEventListener('touchstart', down, { passive: false });
+        window.addEventListener('touchmove', move, { passive: false });
+        window.addEventListener('touchend', up);
+    }
+
+    function openSignatureModal() {
+        renderActiveSignaturesList();
+        document.getElementById('signModal').classList.remove('hidden');
+    }
+
+    function closeSignatureModal() {
+        document.getElementById('signModal')?.classList.add('hidden');
+    }
+
+    function updateSigPadColor() {
+        const pad = document.getElementById('sigPadCanvas');
+        if (!pad) return;
+        pad.getContext('2d').strokeStyle = document.getElementById('sigInkColor')?.value || '#0f3d99';
+    }
+
+    function clearSigPad() {
+        const pad = document.getElementById('sigPadCanvas');
+        if (!pad) return;
+        pad.getContext('2d').clearRect(0, 0, pad.width, pad.height);
+        _sigHasInk = false;
+    }
+
+    async function handleSignatureImageUpload(event) {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file || !window.PdfToolbox) return;
+
+        try {
+            const decoded = await decodeFileToCanvases(file, false);
+            if (!decoded.length) return;
+            const transparent = PdfToolbox.extractTransparentSignatureCanvas(decoded[0].canvas, 'original');
+            const pad = document.getElementById('sigPadCanvas');
+            const ctx = pad.getContext('2d');
+            ctx.clearRect(0, 0, pad.width, pad.height);
+
+            const ratio = Math.min((pad.width - 24) / transparent.width, (pad.height - 16) / transparent.height);
+            const dw = Math.round(transparent.width * ratio);
+            const dh = Math.round(transparent.height * ratio);
+            ctx.drawImage(transparent, Math.round((pad.width - dw) * 0.5), Math.round((pad.height - dh) * 0.5), dw, dh);
+            _sigHasInk = true;
+            showToast('AI đã tách nền trắng chữ ký / con dấu thành công!');
+        } catch (err) {
+            showToast('Lỗi nạp ảnh chữ ký: ' + err.message);
+        }
+    }
+
+    function cropSignatureAlphaBounds(srcCanvas) {
+        const ctx = srcCanvas.getContext('2d');
+        const { width, height } = srcCanvas;
+        const data = ctx.getImageData(0, 0, width, height).data;
+        let minX = width, minY = height, maxX = -1, maxY = -1;
+
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                if (data[(y * width + x) * 4 + 3] > 16) {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        if (maxX < minX || maxY < minY) return null;
+        const pad = 6;
+        const x0 = Math.max(0, minX - pad);
+        const y0 = Math.max(0, minY - pad);
+        const cw = Math.min(width - x0, (maxX - minX + 1) + pad * 2);
+        const ch = Math.min(height - y0, (maxY - minY + 1) + pad * 2);
+        const out = document.createElement('canvas');
+        out.width = cw;
+        out.height = ch;
+        out.getContext('2d').drawImage(srcCanvas, x0, y0, cw, ch, 0, 0, cw, ch);
+        return out;
+    }
+
+    function renderActiveSignaturesList() {
+        const box = document.getElementById('activeSignaturesList');
+        if (!box) return;
+        if (!appState.signatures.length) {
+            box.innerHTML = '';
+            return;
+        }
+        box.innerHTML = appState.signatures.map((s, idx) => `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 10px; border-radius:10px; background:var(--lg-fill-well); border:1px solid var(--lg-border-outer); font-size:12px;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <img src="${s.dataUrl}" alt="Chữ ký ${idx + 1}" style="height:28px; max-width:90px; object-fit:contain; background:#fff; padding:2px 5px; border-radius:4px;">
+                    <strong>Chữ ký #${idx + 1} (${escapeHtml(s.label)})</strong>
+                </div>
+                <button class="btn btn-sm btn-danger-soft" onclick="removeSignatureById('${s.id}')">Xóa</button>
+            </div>
+        `).join('');
+    }
+
+    function removeSignatureById(sigId) {
+        appState.signatures = appState.signatures.filter(s => s.id !== sigId);
+        renderActiveSignaturesList();
+        syncActiveA4StageUI();
+    }
+
+    function addSignatureToDocument() {
+        const pad = document.getElementById('sigPadCanvas');
+        if (!_sigHasInk || !pad) {
+            showToast('Vui lòng ký tên hoặc tải ảnh chữ ký / con dấu lên trước!');
+            return;
+        }
+        const cropped = cropSignatureAlphaBounds(pad);
+        if (!cropped) {
+            showToast('Khung chữ ký đang trống!');
+            return;
+        }
+
+        const posPreset = document.getElementById('sigPositionPreset')?.value || 'br';
+        const posMap = {
+            br: { xPct: 68, yPct: 80, posName: 'Góc phải dưới' },
+            bl: { xPct: 8,  yPct: 80, posName: 'Góc trái dưới' },
+            bc: { xPct: 38, yPct: 80, posName: 'Giữa dưới' },
+            tr: { xPct: 68, yPct: 8,  posName: 'Góc phải trên' }
+        };
+        const pos = posMap[posPreset] || posMap.br;
+        const targetRaw = document.getElementById('sigTargetPage')?.value || 'current';
+        const widthPct = parseInt(document.getElementById('sigSizePct')?.value, 10) || 24;
+
+        let targetPage = targetRaw;
+        let pageLabel = 'Tất cả trang';
+        if (targetRaw === 'last') {
+            pageLabel = 'Trang cuối';
+        } else if (targetRaw === 'current') {
+            const page = getSelectedA4Page();
+            const idx = page ? Math.max(0, appState.multiPages.indexOf(page)) : 0;
+            targetPage = idx;
+            pageLabel = `Trang ${idx + 1}`;
+        }
+
+        const dataUrl = cropped.toDataURL('image/png');
+
+        appState.signatures.push({
+            id: 'sig_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            label: `${pageLabel} • ${pos.posName}`,
+            dataUrl,
+            imgElement: cropped,
+            targetPage,
+            xPct: pos.xPct,
+            yPct: pos.yPct,
+            widthPct
+        });
+
+        clearSigPad();
+        renderActiveSignaturesList();
+        syncActiveA4StageUI();
+        closeSignatureModal();
+        showToast('Đã gắn chữ ký điện tử vào hồ sơ PDF!');
+    }
+
+    /* --- 11B.5 Bi-Directional Format Exporters (.DOC, .XLS, .JPG, .TXT — 0% Underscores) --- */
+
+    function collectExportablePages() {
+        if (appState.mode === 'a4' && appState.multiPages.length) {
+            const rangeStr = document.getElementById('mpPageRange')?.value || '';
+            const indices = window.PdfToolbox
+                ? PdfToolbox.parsePageRange(rangeStr, appState.multiPages.length)
+                : appState.multiPages.map((_, i) => i);
+            return indices.map(i => appState.multiPages[i]);
+        }
+        const dualPages = [];
+        if (appState.front.processedCanvas) {
+            dualPages.push({
+                name: 'Mat truoc',
+                processedCanvas: appState.front.processedCanvas,
+                dataUrl: appState.front.finalDataUrl || appState.front.processedCanvas.toDataURL('image/jpeg', 0.93),
+                ocrText: appState.front.ocrText || '',
+                ocrResult: appState.front.ocrResult || null
+            });
+        }
+        if (appState.back.processedCanvas) {
+            dualPages.push({
+                name: 'Mat sau',
+                processedCanvas: appState.back.processedCanvas,
+                dataUrl: appState.back.finalDataUrl || appState.back.processedCanvas.toDataURL('image/jpeg', 0.93),
+                ocrText: appState.back.ocrText || '',
+                ocrResult: appState.back.ocrResult || null
+            });
+        }
+        return dualPages;
+    }
+
+    function getCleanExportBaseName() {
+        const raw = appState.mode === 'a4'
+            ? document.getElementById('mpPdfFilename')?.value
+            : document.getElementById('dualPdfFilename')?.value;
+        return String(raw || 'Tai lieu scan A4').replace(/\.[^.]+$/, '');
+    }
+
+    function exportCurrentToWord() {
+        const pages = collectExportablePages();
+        if (!pages.length || !window.PdfToolbox) {
+            showToast('Hãy thêm ít nhất 1 trang tài liệu trước khi xuất Word!');
+            return;
+        }
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'doc', 'Tai lieu Word');
+        const html = PdfToolbox.buildWordDocumentHtml(pages, cleanName.replace(/\.doc$/i, ''), true);
+        const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
+        downloadBlobCleanName(blob, cleanName);
+        setStatus(`Đã xuất tệp Word thành công: "${cleanName}".`);
+        showToast(`Đã xuất Word: ${cleanName}`);
+    }
+
+    function exportCurrentToExcel() {
+        const pages = collectExportablePages();
+        if (!pages.length || !window.PdfToolbox) {
+            showToast('Hãy thêm ít nhất 1 trang tài liệu trước khi xuất Excel!');
+            return;
+        }
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'xls', 'Bang du lieu Excel');
+        const xml = PdfToolbox.buildExcelSpreadsheetXml(pages);
+        const blob = new Blob(['\ufeff', xml], { type: 'application/vnd.ms-excel;charset=utf-8' });
+        downloadBlobCleanName(blob, cleanName);
+        setStatus(`Đã xuất bảng tính Excel: "${cleanName}".`);
+        showToast(`Đã xuất Excel: ${cleanName}`);
+    }
+
+    function exportCurrentToImages(fmt = 'jpeg') {
+        const pages = collectExportablePages();
+        if (!pages.length || !window.PdfToolbox) {
+            showToast('Hãy thêm ít nhất 1 trang tài liệu trước khi xuất ảnh!');
+            return;
+        }
+        const ext = fmt === 'png' ? 'png' : 'jpg';
+        const mime = fmt === 'png' ? 'image/png' : 'image/jpeg';
+        const base = getCleanExportBaseName();
+
+        pages.forEach((p, idx) => {
+            const suffix = pages.length > 1 ? `${base} Trang ${idx + 1}` : base;
+            const cleanName = PdfToolbox.formatCleanFilename(suffix, ext, 'Anh scan A4');
+            p.processedCanvas.toBlob((blob) => {
+                if (blob) downloadBlobCleanName(blob, cleanName);
+            }, mime, 0.94);
+        });
+        showToast(`Đã xuất ${pages.length} tệp ảnh (.${ext}) tên sạch không dấu gạch dưới!`);
+    }
+
+    function exportCurrentToTxt() {
+        const pages = collectExportablePages();
+        if (!pages.length || !window.PdfToolbox) {
+            showToast('Hãy thêm ít nhất 1 trang tài liệu trước khi xuất văn bản!');
+            return;
+        }
+        const editorTxt = (document.getElementById('ocrResultText')?.value || '').trim();
+        const combined = pages.map((p, idx) => {
+            const t = (p.ocrText || '').trim();
+            return t ? (pages.length > 1 ? `=== Trang ${idx + 1} ===\n${t}` : t) : '';
+        }).filter(Boolean).join('\n\n') || editorTxt;
+
+        if (!combined) {
+            showToast('Trang chưa chạy OCR — Hãy bấm Nhận Diện Trang Này để trích xuất chữ!');
+            openOcrModal();
+            return;
+        }
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'txt', 'Van ban OCR');
+        const blob = new Blob(['\ufeff', combined], { type: 'text/plain;charset=utf-8' });
+        downloadBlobCleanName(blob, cleanName);
+        showToast(`Đã xuất văn bản: ${cleanName}`);
+    }
+
+    /* --- 11B.6 Folder Document Vault (IndexedDB) & Phone <-> PC Cloud Sync --- */
+
+    function buildCurrentProjectSyncPayload() {
+        const pages = collectExportablePages();
+        const folder = document.getElementById('vaultSaveFolder')?.value || 'contracts';
+        return {
+            title: getCleanExportBaseName(),
+            folder,
+            pages: pages.map((p, idx) => ({
+                name: (p.name || `Trang ${idx + 1}`).replace(/_+/g, ' '),
+                dataUrl: p.dataUrl || p.processedCanvas.toDataURL('image/jpeg', 0.92),
+                ocrText: p.ocrText || ''
+            }))
+        };
+    }
+
+    async function restoreProjectFromSyncPayload(docPayload) {
+        if (!docPayload || !Array.isArray(docPayload.pages) || !docPayload.pages.length) {
+            throw new Error('Hồ sơ không có trang dữ liệu nào.');
+        }
+        if (appState.mode !== 'a4') switchAppMode('a4');
+        appState.multiPages = [];
+        appState.selectedPageId = null;
+
+        for (let i = 0; i < docPayload.pages.length; i++) {
+            const item = docPayload.pages[i];
+            const canvas = await dataUrlToCanvas(item.dataUrl);
+            const cleanPageName = String(item.name || `Trang ${i + 1}`).replace(/_+/g, ' ');
+            const corners = [
+                { x: 0, y: 0 },
+                { x: canvas.width - 1, y: 0 },
+                { x: canvas.width - 1, y: canvas.height - 1 },
+                { x: 0, y: canvas.height - 1 }
+            ];
+            const pageObj = {
+                id: 'a4_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+                name: cleanPageName,
+                originalCanvas: cloneCanvas(canvas),
+                rawCanvas: cloneCanvas(canvas),
+                warpedCanvas: cloneCanvas(canvas),
+                processedCanvas: canvas,
+                beforeDataUrl: item.dataUrl,
+                dataUrl: item.dataUrl,
+                corners,
+                aiConfidence: 1.0,
+                paperType: 'a4',
+                aspectMode: 'a4_auto',
+                fineRotate: 0,
+                bgMode: 'original',
+                brightness: 0,
+                contrast: 0,
+                omniFix: {
+                    removeShadowsAndGlare: false,
+                    removeCreasesAndStains: false,
+                    removeFingerOcclusion: false,
+                    removeBleedThrough: false,
+                    removeScreenMoire: false,
+                    removeHandwriting: false
+                },
+                ocrResult: item.ocrText ? { fullText: item.ocrText, confidence: 100, lines: [], words: [] } : null,
+                ocrText: item.ocrText || '',
+                maxEdge: getMaxWorkingPixels()
+            };
+            appState.multiPages.push(pageObj);
+        }
+
+        appState.selectedPageId = appState.multiPages[0].id;
+        const mpIn = document.getElementById('mpPdfFilename');
+        if (mpIn && docPayload.title) {
+            mpIn.value = VisionAI.formatCleanPdfFilename(docPayload.title, 'Tai lieu scan A4');
+            updateCleanNameHints(true);
+        }
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+    }
+
+    function openVaultSyncModal(tab = 'vault') {
+        document.getElementById('vaultSyncModal').classList.remove('hidden');
+        switchVaultSyncTab(tab);
+    }
+
+    function closeVaultSyncModal() {
+        document.getElementById('vaultSyncModal')?.classList.add('hidden');
+        if (window.VaultSync) VaultSync.stopP2PSyncHost();
+        document.getElementById('syncHostBox')?.classList.add('hidden');
+    }
+
+    function switchVaultSyncTab(tab) {
+        const isVault = tab !== 'sync';
+        document.getElementById('btnTabVault')?.classList.toggle('active', isVault);
+        document.getElementById('btnTabSync')?.classList.toggle('active', !isVault);
+        document.getElementById('paneVaultList')?.classList.toggle('hidden', !isVault);
+        document.getElementById('paneCloudSync')?.classList.toggle('hidden', isVault);
+        if (isVault) refreshVaultListUI();
+    }
+
+    function selectVaultFolderFilter(folderId) {
+        appState.activeVaultFolder = folderId || 'all';
+        refreshVaultListUI();
+    }
+
+    async function saveCurrentProjectToVaultQuick() {
+        if (!window.VaultSync) return;
+        const payload = buildCurrentProjectSyncPayload();
+        if (!payload.pages.length) {
+            showToast('Hãy thêm ít nhất 1 trang tài liệu trước khi lưu vào Kho!');
+            return;
+        }
+        const saved = await VaultSync.saveDocumentToVault(payload);
+        await refreshVaultListUI();
+        setStatus(`Đã lưu hồ sơ "${saved.title}" (${saved.pageCount} trang) vào Kho lưu trữ.`);
+        showToast(`Đã lưu vào Kho: ${saved.title}`);
+    }
+
+    async function refreshVaultListUI() {
+        if (!window.VaultSync) return;
+        const bar = document.getElementById('vaultFolderFilterBar');
+        const listEl = document.getElementById('vaultDocsContainer');
+        const q = document.getElementById('vaultSearchInput')?.value || '';
+
+        if (bar) {
+            bar.innerHTML = VaultSync.FOLDERS.map(f => `
+                <button class="btn btn-sm ${appState.activeVaultFolder === f.id ? 'btn-primary' : ''}" onclick="selectVaultFolderFilter('${f.id}')">
+                    ${escapeHtml(f.label)}
+                </button>
+            `).join('');
+        }
+        if (!listEl) return;
+
+        const docs = await VaultSync.listVaultDocuments(appState.activeVaultFolder, q);
+        if (!docs.length) {
+            listEl.innerHTML = `
+                <div style="grid-column:1/-1; text-align:center; padding:24px 12px; color:var(--text-muted); font-size:12.5px; background:var(--lg-fill-well); border-radius:12px; border:1px dashed var(--lg-border-outer);">
+                    Chưa có hồ sơ nào trong thư mục này. Bấm <strong>Lưu Kho</strong> để quản lý lâu dài hoặc tìm kiếm theo nội dung chữ OCR.
+                </div>
+            `;
+            return;
+        }
+
+        listEl.innerHTML = docs.map(d => {
+            const folderObj = VaultSync.FOLDERS.find(f => f.id === d.folder);
+            const dateStr = new Date(d.updatedAt || Date.now()).toLocaleDateString('vi-VN');
+            return `
+                <div class="vault-doc-card">
+                    ${d.thumbDataUrl ? `<img class="vault-doc-thumb" src="${d.thumbDataUrl}" alt="">` : '<div class="vault-doc-thumb"></div>'}
+                    <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:3px;">
+                        <strong style="font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(d.title)}">${escapeHtml(d.title)}</strong>
+                        <span style="font-size:11px; color:var(--text-muted);">${d.pageCount} trang • ${escapeHtml(folderObj?.label || d.folder)} • ${dateStr}</span>
+                        <div style="display:flex; gap:6px; margin-top:3px;">
+                            <button class="btn btn-sm btn-primary" style="padding:3px 9px;" onclick="openDocumentFromVault('${d.docId}')">Mở</button>
+                            <button class="btn btn-sm btn-danger-soft" style="padding:3px 9px;" onclick="deleteDocumentFromVault('${d.docId}')">Xóa</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    async function openDocumentFromVault(docId) {
+        if (!window.VaultSync) return;
+        const doc = await VaultSync.getVaultDocument(docId);
+        if (!doc) {
+            showToast('Không tìm thấy hồ sơ này trong Kho.');
+            return;
+        }
+        await restoreProjectFromSyncPayload(doc);
+        closeVaultSyncModal();
+        setStatus(`Đã mở hồ sơ "${doc.title}" (${doc.pageCount} trang) từ Kho lưu trữ.`);
+        showToast(`Đã mở: ${doc.title}`);
+    }
+
+    async function deleteDocumentFromVault(docId) {
+        if (!window.VaultSync) return;
+        await VaultSync.deleteVaultDocument(docId);
+        await refreshVaultListUI();
+        showToast('Đã xóa hồ sơ khỏi Kho lưu trữ.');
+    }
+
+    async function startCloudSyncSendSession() {
+        if (!window.VaultSync) return;
+        const payload = buildCurrentProjectSyncPayload();
+        if (!payload.pages.length) {
+            showToast('Hãy chụp quét hoặc mở ít nhất 1 trang trước khi tạo Mã đồng bộ 6 số!');
+            return;
+        }
+        const hostBox = document.getElementById('syncHostBox');
+        const codeEl = document.getElementById('syncGeneratedCode');
+        const statusEl = document.getElementById('syncHostStatus');
+        const qrWrap = document.getElementById('syncHostQrWrap');
+
+        hostBox.classList.remove('hidden');
+        codeEl.textContent = '...';
+        statusEl.textContent = 'Đang khởi tạo kênh đồng bộ P2P mã hóa...';
+
+        try {
+            const { code } = await VaultSync.startP2PSyncHost(payload, (msg) => {
+                if (statusEl) statusEl.textContent = msg;
+            });
+            codeEl.textContent = `${code.slice(0, 3)} ${code.slice(3)}`;
+            const syncUrl = `${window.location.origin}${window.location.pathname}?sync=${code}`;
+            if (qrWrap) qrWrap.innerHTML = renderQrSvgHtml(syncUrl);
+            showToast(`Mã đồng bộ của bạn: ${code}`);
+        } catch (err) {
+            statusEl.textContent = err.message;
+            showToast('Lỗi tạo mã đồng bộ: ' + err.message);
+        }
+    }
+
+    async function connectAndReceiveCloudSync() {
+        if (!window.VaultSync) return;
+        const code = document.getElementById('syncReceiveCodeInput')?.value || '';
+        const statusEl = document.getElementById('syncReceiveStatus');
+        if (statusEl) statusEl.textContent = 'Đang kết nối tới Điện thoại...';
+
+        try {
+            const payload = await VaultSync.receiveP2PSyncFromPhone(code, (msg) => {
+                if (statusEl) statusEl.textContent = msg;
+            });
+            await restoreProjectFromSyncPayload(payload);
+            await VaultSync.saveDocumentToVault(payload);
+            if (statusEl) statusEl.textContent = '✓ Đã nhận thành công toàn bộ trang quét!';
+            closeVaultSyncModal();
+            setStatus(`Đã đồng bộ "${payload.title || 'Hồ sơ quét'}" (${payload.pages.length} trang) từ Điện thoại sang Máy tính.`);
+            showToast(`Đã nhận ${payload.pages.length} trang từ Điện thoại!`);
+        } catch (err) {
+            if (statusEl) statusEl.textContent = err.message;
+            showToast(err.message);
+        }
+    }
+
+    function exportCloudBackupFile() {
+        if (!window.VaultSync || !window.PdfToolbox) return;
+        const payload = buildCurrentProjectSyncPayload();
+        if (!payload.pages.length) {
+            showToast('Hãy mở ít nhất 1 trang tài liệu trước khi xuất gói Đám mây!');
+            return;
+        }
+        const json = VaultSync.exportCloudPackageJson(payload);
+        const cleanBase = PdfToolbox.formatCleanFilename(payload.title, 'json', 'Goi dong bo ScanRinPro')
+            .replace(/\.json$/i, '.scanrin.json');
+        const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+        downloadBlobCleanName(blob, cleanBase);
+        showToast(`Đã tải gói đồng bộ Đám mây: ${cleanBase}`);
+    }
+
+    async function handleImportCloudPackage(event) {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file || !window.VaultSync) return;
+
+        try {
+            const rawText = await file.text();
+            const doc = VaultSync.parseCloudPackageJson(rawText);
+            await restoreProjectFromSyncPayload(doc);
+            await VaultSync.saveDocumentToVault(doc);
+            closeVaultSyncModal();
+            showToast(`Đã khôi phục hồ sơ "${doc.title || 'Đám mây'}" (${doc.pages.length} trang)!`);
+        } catch (err) {
+            showToast('Lỗi đọc gói Đám mây: ' + err.message);
+        }
+    }
+
+    /* =========================================================================
        12. KEYBOARD SHORTCUTS, SERVICE WORKER & BOOTSTRAP
        ========================================================================= */
 
@@ -2532,6 +3670,10 @@
             closeCropModal();
             closeCameraModal();
             closeQrConnectModal();
+            closeEraserModal();
+            closeOcrModal();
+            closeSignatureModal();
+            closeVaultSyncModal();
             toggleMobileInspectorSheet(false);
         }
     });
@@ -2555,6 +3697,10 @@
         setupStageDragDrop('back');
         setupGlobalPasteHandler();
         setupCropModalEvents();
+        setupCompareSliderEvents();
+        setupEraserCanvasEvents();
+        setupSignaturePadEvents();
+        initOcrAndTranslateSelects();
 
         // Sanitize filename underscores on blur as well as live preview
         ['mpPdfFilename', 'dualPdfFilename'].forEach(id => {
@@ -2566,6 +3712,17 @@
         updateDynamicPrintPageStyle('portrait');
         renderMultiPagesGrid();
         renderA4PreviewAndPrintDom();
+
+        // Auto-open Phone -> PC Sync receiver if URL carries ?sync=123456
+        try {
+            const syncParam = new URLSearchParams(window.location.search).get('sync');
+            if (syncParam && /^\d{6}$/.test(syncParam.trim())) {
+                openVaultSyncModal('sync');
+                const inp = document.getElementById('syncReceiveCodeInput');
+                if (inp) inp.value = syncParam.trim();
+                setTimeout(() => connectAndReceiveCloudSync(), 350);
+            }
+        } catch (_) {}
 
         if ('serviceWorker' in navigator && window.isSecureContext) {
             navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -2646,6 +3803,46 @@
         mobileDockExportPdf,
         openQrConnectModal,
         closeQrConnectModal,
-        buildIsoQrMatrix
+        buildIsoQrMatrix,
+        // v3.0 Studio Extensions
+        toggleOmniFixDrawer,
+        onOmniFixToggleChange,
+        applyCurrentOmniFixToAllPages,
+        toggleCompareSlider,
+        openEraserModal,
+        closeEraserModal,
+        undoEraserStroke,
+        applyEraserResult,
+        openOcrModal,
+        closeOcrModal,
+        runOcrOnCurrentPage,
+        runOcrOnAllPages,
+        copyOcrText,
+        runImageTranslation,
+        applyTranslatedImageToPage,
+        downloadTranslatedImage,
+        openSignatureModal,
+        closeSignatureModal,
+        updateSigPadColor,
+        clearSigPad,
+        handleSignatureImageUpload,
+        addSignatureToDocument,
+        removeSignatureById,
+        exportCurrentToWord,
+        exportCurrentToExcel,
+        exportCurrentToImages,
+        exportCurrentToTxt,
+        openVaultSyncModal,
+        closeVaultSyncModal,
+        switchVaultSyncTab,
+        selectVaultFolderFilter,
+        saveCurrentProjectToVaultQuick,
+        refreshVaultListUI,
+        openDocumentFromVault,
+        deleteDocumentFromVault,
+        startCloudSyncSendSession,
+        connectAndReceiveCloudSync,
+        exportCloudBackupFile,
+        handleImportCloudPackage
     });
 })();
