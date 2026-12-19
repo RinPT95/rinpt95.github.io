@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
-    <meta name="description" content="ScanRinPro v2.0 — Phần mềm quét tài liệu giấy A4 thông minh AI tự bắt 4 điểm, tự làm phẳng không méo nội dung, ghép 2 mặt giấy tờ và xuất PDF sạch đẹp trên PC, Android & iOS.">
+    <meta name="description" content="ScanRinPro v3.0 — Bộ công cụ AI Quét tài liệu A4, Làm sạch OmniFix (xóa bóng, vết nhăn, ngón tay, chữ viết tay), OCR 41 ngôn ngữ, Dịch hình ảnh, Ký số, Mật khẩu PDF và Chuyển đổi Word/Excel.">
     <meta name="theme-color" content="#0a66e6">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="ScanRinPro">
-    <title>ScanRinPro — Quét Tài Liệu A4 AI &amp; Ghép Hồ Sơ PDF</title>
+    <title>ScanRinPro v3.0 — AI Quét Làm Sạch OmniFix, OCR 41 Ngôn Ngữ &amp; Xử Lý PDF</title>
 
     <link rel="icon" type="image/svg+xml" href="./icons/logo-scanrinpro.svg">
     <link rel="apple-touch-icon" href="./icons/logo-scanrinpro.svg">
@@ -38,14 +38,12 @@
          ======================================================================= -->
     <svg width="0" height="0" style="position:absolute; width:0; height:0; overflow:hidden;" aria-hidden="true">
         <defs>
-            <!-- Smooth Optical Lens Displacement Filter for Chromium Liquid Glass -->
             <filter id="lg-refract-filter" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
                 <feTurbulence type="fractalNoise" baseFrequency="0.014 0.018" numOctaves="2" seed="7" result="rawNoise"/>
                 <feGaussianBlur in="rawNoise" stdDeviation="3.5" result="smoothMap"/>
                 <feDisplacementMap in="SourceGraphic" in2="smoothMap" scale="4.5" xChannelSelector="R" yChannelSelector="G"/>
             </filter>
 
-            <!-- Unified 1.85px Geometric Duotone Icon System -->
             <symbol id="ico-scan-a4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="5" y="3" width="14" height="18" rx="2" fill="currentColor" fill-opacity="0.12"/>
                 <path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/>
@@ -60,13 +58,11 @@
             </symbol>
             <symbol id="ico-camera-ai" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M22 18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2h3.4L9.2 4h5.6l1.8 2.5H20a2 2 0 0 1 2 2V18z" fill="currentColor" fill-opacity="0.12"/>
-                <circle cx="12" cy="13" r="3.6"/>
-                <path d="M18.5 9.5h.01"/>
+                <circle cx="12" cy="13" r="3.6"/><path d="M18.5 9.5h.01"/>
             </symbol>
             <symbol id="ico-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                <polyline points="17 8 12 3 7 8"/>
-                <line x1="12" y1="3" x2="12" y2="15"/>
+                <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
             </symbol>
             <symbol id="ico-crop-quad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                 <polygon points="5 5 19 4 20 19 4 18" fill="currentColor" fill-opacity="0.12"/>
@@ -76,22 +72,17 @@
             <symbol id="ico-magic-flat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z" fill="currentColor" fill-opacity="0.15"/>
                 <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/>
-                <path d="M5 16l.7 1.6L7.3 18.3l-1.6.7L5 20.6l-.7-1.6-1.6-.7 1.6-.7L5 16z"/>
             </symbol>
             <symbol id="ico-deskew" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="5" width="18" height="14" rx="2" fill="currentColor" fill-opacity="0.1"/>
-                <line x1="6" y1="9.5" x2="18" y2="9.5"/>
-                <line x1="6" y1="12.5" x2="18" y2="12.5"/>
-                <line x1="6" y1="15.5" x2="14" y2="15.5"/>
+                <line x1="6" y1="9.5" x2="18" y2="9.5"/><line x1="6" y1="12.5" x2="18" y2="12.5"/><line x1="6" y1="15.5" x2="14" y2="15.5"/>
             </symbol>
             <symbol id="ico-reset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="2 4 2 10 8 10"/>
-                <path d="M4.2 15a8.5 8.5 0 1 0 1.9-9.2L2 10"/>
+                <polyline points="2 4 2 10 8 10"/><path d="M4.2 15a8.5 8.5 0 1 0 1.9-9.2L2 10"/>
             </symbol>
             <symbol id="ico-pdf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="currentColor" fill-opacity="0.14"/>
-                <polyline points="14 2 14 8 20 8"/>
-                <path d="M12 11.5v6"/><polyline points="9.2 14.8 12 17.6 14.8 14.8"/>
+                <polyline points="14 2 14 8 20 8"/><path d="M12 11.5v6"/><polyline points="9.2 14.8 12 17.6 14.8 14.8"/>
             </symbol>
             <symbol id="ico-print" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="6 9 6 2 18 2 18 9"/>
@@ -125,30 +116,50 @@
                 <polyline points="7 22 3 18 7 14"/><line x1="21" y1="18" x2="3" y2="18"/>
             </symbol>
             <symbol id="ico-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="3 6 5 6 21 6"/>
-                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
                 <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+            </symbol>
+            <!-- v3.0 New Studio Icons -->
+            <symbol id="ico-ocr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor" fill-opacity="0.1"/>
+                <path d="M7 9h4M9 9v7"/><path d="M14 11h3v5M14 13.5h3"/>
+            </symbol>
+            <symbol id="ico-sign" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" fill="currentColor" fill-opacity="0.14"/>
+                <path d="M14 6l4 4"/>
+            </symbol>
+            <symbol id="ico-eraser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 20H7L3 16a2 2 0 0 1 0-2.8L13.6 2.6a2 2 0 0 1 2.8 0l5 5a2 2 0 0 1 0 2.8L12 19.8" fill="currentColor" fill-opacity="0.12"/>
+            </symbol>
+            <symbol id="ico-cloud-sync" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17.5 19H7a4.5 4.5 0 0 1-.8-8.9A6 6 0 0 1 18 11a3.5 3.5 0 0 1-.5 8z" fill="currentColor" fill-opacity="0.14"/>
+                <polyline points="12 11 12 16"/><polyline points="9.8 13.2 12 11 14.2 13.2"/>
+            </symbol>
+            <symbol id="ico-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="11" width="16" height="10" rx="2" fill="currentColor" fill-opacity="0.12"/>
+                <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
             </symbol>
         </defs>
     </svg>
 
-    <!-- DEDICATED 1:1 MILLIMETER PRINT AREA (VISIBLE ONLY DURING CTRL+P) -->
+    <!-- DEDICATED 1:1 MILLIMETER PRINT AREA -->
     <div id="print-area"></div>
 
-    <!-- HIDDEN ZERO-BLOCK HTTP NATIVE CAMERA & FILE INPUTS (ANDROID + iOS + PC) -->
+    <!-- HIDDEN FILE & MOBILE CAMERA INPUTS -->
     <input type="file" id="nativeCamA4Input" accept="image/*" capture="environment" class="hidden" onchange="handleNativeCameraCapture(event, 'a4')">
     <input type="file" id="nativeCamDualInput" accept="image/*" capture="environment" class="hidden" onchange="handleNativeCameraCapture(event, 'dual')">
-    <input type="file" id="a4FilesInput" multiple accept="image/*,.pdf,.heic,.heif" class="hidden" onchange="handleA4FilesUpload(event)">
+    <input type="file" id="a4FilesInput" multiple accept="image/*,.pdf,.heic,.heif,.docx,.xlsx,.xls,.csv,.txt" class="hidden" onchange="handleA4FilesUpload(event)">
     <input type="file" id="quickBatchInput" multiple accept="image/*,.pdf,.heic,.heif" class="hidden" onchange="handleQuickBatchUpload(event)">
     <input type="file" id="fileInput_front" accept="image/*,.pdf,.heic,.heif" class="hidden" onchange="handleSingleFileUpload(event, 'front')">
     <input type="file" id="fileInput_back" accept="image/*,.pdf,.heic,.heif" class="hidden" onchange="handleSingleFileUpload(event, 'back')">
+    <input type="file" id="sigUploadInput" accept="image/*" class="hidden" onchange="handleSignatureImageUpload(event)">
+    <input type="file" id="cloudPkgInput" accept=".json,.scanrin" class="hidden" onchange="handleImportCloudPackage(event)">
 
     <!-- =======================================================================
          1. FLOATING LIQUID GLASS HEADER BAR
          ======================================================================= -->
     <header class="app-header no-print">
         <div class="header-glass-bar lg-refract-bar">
-            <!-- Brand Identity -->
             <div class="brand-cluster">
                 <div class="brand-logo-orb" aria-hidden="true">
                     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -161,17 +172,18 @@
                 <div class="brand-titles">
                     <h1>
                         ScanRinPro
-                        <span class="version-chip">v2.0 AI</span>
+                        <span class="version-chip">v3.0 AI</span>
                     </h1>
-                    <p>AI Tự Bắt 4 Điểm A4 • Làm Phẳng Không Méo Chữ • Ghép Hồ Sơ PDF 300/600 DPI</p>
+                    <p>OmniFix Làm Sạch Ảnh • OCR 41 Ngôn Ngữ &amp; Dịch Ảnh • Chữ Ký Số, Mật Khẩu &amp; Chuyển Đổi PDF</p>
                 </div>
             </div>
 
             <!-- Primary Segmented Mode Switcher -->
-            <div class="lg-segmented" role="tablist" aria-label="Chế độ quét tài liệu">
+            <div class="lg-segmented" role="tablist" aria-label="Chế độ làm việc">
                 <button id="btnModeA4" class="lg-seg-btn active" role="tab" aria-selected="true" onclick="switchAppMode('a4')">
                     <svg width="16" height="16"><use href="#ico-scan-a4"/></svg>
-                    <span>Quét Tài Liệu A4</span>
+                    <span class="pc-hub-only">Quản Lý &amp; Xử Lý PDF</span>
+                    <span class="mobile-scan-only">Quét Tài Liệu A4</span>
                 </button>
                 <button id="btnModeDual" class="lg-seg-btn" role="tab" aria-selected="false" onclick="switchAppMode('dual')">
                     <svg width="16" height="16"><use href="#ico-dual-card"/></svg>
@@ -179,25 +191,30 @@
                 </button>
             </div>
 
-            <!-- Right Controls -->
+            <!-- Right Header Controls -->
             <div class="header-actions">
-                <label class="lg-switch-pill desktop-only-ctrl" title="AI tự động bắt 4 đỉnh trang giấy, làm phẳng khử bóng và căn thẳng dòng chữ ngay khi chụp/nạp">
+                <label class="lg-switch-pill desktop-only-ctrl" title="AI tự bắt 4 góc trang giấy, làm phẳng không méo chữ và làm sạch nền ngay khi nạp">
                     <input type="checkbox" id="toggleAutoScan" checked>
                     <span class="lg-switch-track"></span>
                     <span>AI Tự Quét 4 Góc</span>
                 </label>
 
-                <button id="btnOpenQrModal" class="btn btn-sm desktop-only-ctrl" onclick="openQrConnectModal()" title="Quét mã QR để mở trực tiếp trên iPhone hoặc Android qua mạng HTTP">
-                    <svg width="15" height="15"><use href="#ico-qr"/></svg>
-                    <span>Mở Điện Thoại</span>
+                <button id="btnOpenVaultHeader" class="btn btn-sm" onclick="openVaultSyncModal('vault')" title="Kho Hồ sơ lưu trữ theo thư mục & Đồng bộ đám mây Điện thoại - Máy tính">
+                    <svg width="15" height="15"><use href="#ico-cloud-sync"/></svg>
+                    <span>Kho &amp; Đồng Bộ</span>
                 </button>
 
-                <button id="btnDeviceToggle" class="btn btn-sm" onclick="cycleLayoutMode()" title="Tự nhận diện PC / Smartphone (Bấm để chuyển thử bố cục)">
+                <button id="btnOpenQrModal" class="btn btn-sm desktop-only-ctrl" onclick="openQrConnectModal()" title="Quét mã QR để mở trên Điện thoại iPhone / Android để chụp quét tài liệu">
+                    <svg width="15" height="15"><use href="#ico-qr"/></svg>
+                    <span>Quét Trên ĐT</span>
+                </button>
+
+                <button id="btnDeviceToggle" class="btn btn-sm" onclick="cycleLayoutMode()" title="Tự nhận diện Bản PC (Quản lý/Chuyển đổi) hoặc Bản Điện thoại (Camera AI)">
                     <svg width="15" height="15"><use href="#ico-device"/></svg>
                     <span id="deviceBadgeLabel">Tự động: PC</span>
                 </button>
 
-                <button id="btnThemeToggle" class="btn btn-icon-only" onclick="toggleGlassTheme()" aria-label="Đổi giao diện Sáng / Tối" title="Đổi giao diện Kính Sáng / Kính Tối">
+                <button id="btnThemeToggle" class="btn btn-icon-only" onclick="toggleGlassTheme()" aria-label="Đổi giao diện Sáng / Tối">
                     <svg width="16" height="16"><use href="#ico-theme"/></svg>
                 </button>
             </div>
@@ -210,47 +227,59 @@
     <main class="workspace no-print">
 
         <!-- ===================================================================
-             MODE 1 (DEFAULT): QUÉT TÀI LIỆU GIẤY A4 THÔNG MINH (AI SMART SCAN)
+             MODE 1: TRUNG TÂM HỒ SƠ A4, LÀM SẠCH OMNIFIX, OCR & XỬ LÝ PDF
              =================================================================== -->
         <section id="viewA4Mode" class="studio-grid-a4">
 
-            <!-- LEFT STUDIO COLUMN: CAMERA SCAN, ACTIVE A4 INSPECTOR & PAGE GRID -->
+            <!-- LEFT COLUMN -->
             <div class="col-stack">
-
-                <!-- 1. Hero Smart Dropzone & Mobile/PC Camera Trigger -->
                 <article class="panel-card lg-surface">
                     <div class="panel-header">
                         <div class="panel-title">
                             <span class="step-orb">1</span>
-                            QUÉT TÀI LIỆU GIẤY A4 THÔNG MINH (AI TỰ BẮT 4 GÓC)
+                            <span class="pc-hub-only">TRUNG TÂM QUẢN LÝ, CHỈNH SỬA &amp; CHUYỂN ĐỔI TỆP (BẢN PC)</span>
+                            <span class="mobile-scan-only">QUÉT TÀI LIỆU A4 AI &amp; LÀM SẠCH OMNIFIX</span>
                         </div>
                         <span class="status-chip loaded" id="a4ModeCountChip">0 trang A4</span>
                     </div>
                     <div class="panel-body">
+
+                        <!-- Adaptive Hero Dropzone: PC = Management/Sync/Convert Hub (NO Webcam); Mobile = AI Camera Scanner -->
                         <div id="a4Dropzone" class="a4-hero-dropzone">
                             <div class="hero-dz-left" onclick="document.getElementById('a4FilesInput').click()" style="cursor:pointer;">
                                 <div class="hero-dz-icon">
                                     <svg width="26" height="26"><use href="#ico-scan-a4"/></svg>
                                 </div>
                                 <div class="hero-dz-text">
-                                    <h2>Chụp quét A4 trực tiếp hoặc thả nhiều ảnh / PDF / HEIC vào đây</h2>
-                                    <p>AI tự bắt 4 đỉnh trang A4 • Khôi phục tỷ lệ chuẩn không méo chữ • Tự khử bóng làm phẳng nền trắng</p>
+                                    <h2 class="pc-hub-only">Kéo thả PDF, Ảnh, Word (.docx), Excel (.xlsx) vào đây để chỉnh sửa &amp; chuyển đổi</h2>
+                                    <h2 class="mobile-scan-only">Chụp quét tài liệu A4 trực tiếp hoặc chọn nhiều ảnh / PDF / HEIC</h2>
+                                    <p>AI bắt 4 góc &amp; xóa bóng, vết nhăn, mảng sáng, che ngón tay • OCR 41 ngôn ngữ &amp; Dịch ảnh • Ký số &amp; Khóa PDF</p>
                                 </div>
                             </div>
                             <div class="hero-dz-actions">
-                                <button id="btnHeroScanCam" class="btn btn-primary" onclick="triggerSmartCamera('a4')">
+                                <!-- Mobile ONLY: Camera AI Scan Button (Hidden on PC Mode per requirement!) -->
+                                <button id="btnHeroScanCam" class="btn btn-primary mobile-scan-only" onclick="triggerSmartCamera('a4')">
                                     <svg width="16" height="16"><use href="#ico-camera-ai"/></svg>
                                     Quét Camera AI
                                 </button>
-                                <button id="btnHeroAddFiles" class="btn" onclick="document.getElementById('a4FilesInput').click()">
+
+                                <!-- PC Hub Primary Actions: Open Files + Sync from Phone -->
+                                <button id="btnHeroAddFiles" class="btn btn-primary" onclick="document.getElementById('a4FilesInput').click()">
                                     <svg width="15" height="15"><use href="#ico-upload"/></svg>
-                                    Chọn Ảnh / PDF
+                                    <span class="pc-hub-only">Mở PDF / Ảnh / Word / Excel</span>
+                                    <span class="mobile-scan-only">Chọn Tệp</span>
+                                </button>
+
+                                <button id="btnHeroSyncPhone" class="btn btn-cyan pc-hub-only" onclick="openVaultSyncModal('sync')" title="Nhận trực tiếp tài liệu vừa quét từ Điện thoại sang Máy tính bằng Mã 6 số">
+                                    <svg width="15" height="15"><use href="#ico-cloud-sync"/></svg>
+                                    Nhận Từ Điện Thoại
                                 </button>
                             </div>
                         </div>
 
-                        <!-- Active Page Precision Stage (Shows selected page with full non-distorting controls) -->
+                        <!-- Active Page All-in-One Studio Inspector -->
                         <div id="a4ActiveStagePanel" class="active-a4-stage-wrap hidden">
+                            <!-- Top Geometry Row -->
                             <div class="toolbar-row" style="justify-content:space-between;">
                                 <div class="panel-title" style="font-size:12.5px;">
                                     <svg width="15" height="15"><use href="#ico-magic-flat"/></svg>
@@ -259,27 +288,99 @@
                                 <div class="toolbar-row">
                                     <button class="btn btn-sm btn-primary" onclick="openSelectedA4CropModal()">
                                         <svg width="14" height="14"><use href="#ico-crop-quad"/></svg>
-                                        Chỉnh 4 điểm góc
+                                        Chỉnh 4 góc
                                     </button>
-                                    <button class="btn btn-sm btn-cyan" onclick="autoRedetectSelectedA4()" title="Chạy lại AI tự bắt 4 điểm góc A4 và khôi phục tỷ lệ 3D">
+                                    <button class="btn btn-sm btn-cyan" onclick="autoRedetectSelectedA4()">
                                         <svg width="14" height="14"><use href="#ico-scan-a4"/></svg>
-                                        AI Bắt 4 Điểm
+                                        AI Bắt Góc
                                     </button>
-                                    <button class="btn btn-sm btn-teal" onclick="autoDeskewSelectedA4()" title="Tự căn thẳng hàng các dòng chữ bên trong (độ chính xác 0.05°)">
+                                    <button class="btn btn-sm btn-teal" onclick="autoDeskewSelectedA4()">
                                         <svg width="14" height="14"><use href="#ico-deskew"/></svg>
-                                        Căn Thẳng Chữ
+                                        Căn Chữ
                                     </button>
-                                    <button class="btn btn-sm" onclick="rotateSelectedA4(-90)" title="Xoay trái 90°">↺ -90°</button>
-                                    <button class="btn btn-sm" onclick="rotateSelectedA4(90)" title="Xoay phải 90°">↻ +90°</button>
-                                    <button class="btn btn-sm" onclick="restoreSelectedA4()" title="Khôi phục ảnh gốc ban đầu">
+                                    <button class="btn btn-sm" onclick="rotateSelectedA4(-90)">↺ -90°</button>
+                                    <button class="btn btn-sm" onclick="rotateSelectedA4(90)">↻ +90°</button>
+                                    <button class="btn btn-sm" onclick="restoreSelectedA4()">
                                         <svg width="13" height="13"><use href="#ico-reset"/></svg>
                                         Gốc
                                     </button>
                                 </div>
                             </div>
 
-                            <div class="active-a4-canvas-box" onclick="openSelectedA4CropModal()" title="Chạm để mở khung kéo 4 góc kèm kính lúp">
-                                <img id="a4ActivePreviewImg" src="" alt="Xem trước trang A4 đã làm phẳng">
+                            <!-- v3.0 CamScanner Studio Toolkit Bar (OmniFix, Eraser, Before/After, OCR 41 Langs, E-Sign, Save Vault) -->
+                            <div class="studio-toolkit-bar">
+                                <button id="btnToggleOmniFix" class="btn btn-sm btn-teal" onclick="toggleOmniFixDrawer()">
+                                    <svg width="14" height="14"><use href="#ico-magic-flat"/></svg>
+                                    OmniFix Làm Sạch AI
+                                </button>
+                                <button id="btnOpenEraser" class="btn btn-sm" onclick="openEraserModal()" title="Cọ tẩy thông minh xóa vết nhăn, vết ố, ghim bấm hoặc ngón tay che mép">
+                                    <svg width="14" height="14"><use href="#ico-eraser"/></svg>
+                                    Cọ Tẩy Vết Bẩn
+                                </button>
+                                <button id="btnToggleCompare" class="btn btn-sm" onclick="toggleCompareSlider()" title="Kéo thanh trượt < > để so sánh trực tiếp Trước và Sau khi làm sạch AI">
+                                    ⇄ So Sánh Trước/Sau
+                                </button>
+                                <button id="btnOpenOcrModal" class="btn btn-sm btn-cyan" onclick="openOcrModal()">
+                                    <svg width="14" height="14"><use href="#ico-ocr"/></svg>
+                                    OCR 41 Ngôn Ngữ &amp; Dịch Ảnh
+                                </button>
+                                <button id="btnOpenSignModal" class="btn btn-sm" onclick="openSignatureModal()">
+                                    <svg width="14" height="14"><use href="#ico-sign"/></svg>
+                                    Chữ Ký Số
+                                </button>
+                                <button class="btn btn-sm ml-auto" onclick="saveCurrentProjectToVaultQuick()">
+                                    <svg width="14" height="14"><use href="#ico-cloud-sync"/></svg>
+                                    Lưu Kho
+                                </button>
+                            </div>
+
+                            <!-- Collapsible OmniFix 6-Layer AI Cleaning Panel (Matches IMG_5731 CamScanner OmniFix) -->
+                            <div id="omniFixDrawer" class="omni-pills-grid hidden">
+                                <label class="omni-toggle-pill" id="pillOmniGlare">
+                                    <input type="checkbox" id="chkOmniGlare" onchange="onOmniFixToggleChange()">
+                                    <span>Xóa Bóng &amp; Mảng Sáng Chói</span>
+                                </label>
+                                <label class="omni-toggle-pill" id="pillOmniCreases">
+                                    <input type="checkbox" id="chkOmniCreases" onchange="onOmniFixToggleChange()">
+                                    <span>Xóa Vết Nhăn &amp; Vết Ố</span>
+                                </label>
+                                <label class="omni-toggle-pill" id="pillOmniFinger">
+                                    <input type="checkbox" id="chkOmniFinger" onchange="onOmniFixToggleChange()">
+                                    <span>Xóa Che Ngón Tay Mép Giấy</span>
+                                </label>
+                                <label class="omni-toggle-pill" id="pillOmniBleed">
+                                    <input type="checkbox" id="chkOmniBleed" onchange="onOmniFixToggleChange()">
+                                    <span>Chống Thấm Chữ Mặt Sau</span>
+                                </label>
+                                <label class="omni-toggle-pill" id="pillOmniMoire">
+                                    <input type="checkbox" id="chkOmniMoire" onchange="onOmniFixToggleChange()">
+                                    <span>Khử Vân Sóng Màn Hình</span>
+                                </label>
+                                <label class="omni-toggle-pill" id="pillOmniHandwriting">
+                                    <input type="checkbox" id="chkOmniHandwriting" onchange="onOmniFixToggleChange()">
+                                    <span>Tẩy Chữ Viết Tay Đề Thi</span>
+                                </label>
+                                <div style="grid-column: 1 / -1; display:flex; justify-content:flex-end; gap:8px; padding-top:4px;">
+                                    <button class="btn btn-sm btn-teal" onclick="applyCurrentOmniFixToAllPages()">
+                                        Áp dụng bộ lọc OmniFix này cho toàn bộ trang
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Preview Box with Interactive < > Before/After Comparison Slider -->
+                            <div id="a4PreviewStageBox" class="active-a4-canvas-box">
+                                <img id="a4ActivePreviewImg" src="" alt="Xem trước trang A4 đã làm phẳng" onclick="if(!window.appState.compareActive) openSelectedA4CropModal()">
+
+                                <!-- Interactive Before/After Split Overlay -->
+                                <div id="compareSplitOverlay" class="compare-split-overlay hidden">
+                                    <div id="compareBeforeClip" class="compare-before-clip" style="clip-path: inset(0 50% 0 0);">
+                                        <img id="compareBeforeImg" src="" alt="Ảnh trước khi làm sạch">
+                                    </div>
+                                    <div id="compareDividerLine" class="compare-divider-line" style="left: 50%;">
+                                        <div class="compare-handle-knob">‹ ›</div>
+                                    </div>
+                                </div>
+
                                 <div id="a4AiBadge" class="ai-badge-overlay">
                                     AI 4 Điểm A4 • Chuẩn 210×297 Không Méo
                                 </div>
@@ -330,7 +431,7 @@
                             </div>
                         </div>
 
-                        <!-- Danh sách toàn bộ các trang A4 trong hồ sơ -->
+                        <!-- Danh sách toàn bộ trang -->
                         <div class="toolbar-row" style="justify-content:space-between; padding-top:4px;">
                             <div class="panel-title" style="font-size:12.5px;">
                                 DANH SÁCH TRANG TRONG HỒ SƠ (<span id="mpCountBadge">0</span> trang)
@@ -352,10 +453,10 @@
                 </article>
             </div>
 
-            <!-- RIGHT STUDIO COLUMN (SLIDES UP AS LIQUID GLASS BOTTOM SHEET ON MOBILE) -->
+            <!-- RIGHT STUDIO COLUMN: PDF TOOLBOX (PASSWORD, SPLIT, COMPRESS, SIGNATURE, CONVERT WORD/EXCEL) -->
             <aside id="a4InspectorSheet" class="col-stack a4-inspector-sheet">
                 <div class="mobile-sheet-header">
-                    <strong style="font-size:14px;">Cấu hình Xuất PDF &amp; In A4</strong>
+                    <strong style="font-size:14px;">Xử Lý PDF, Bảo Mật &amp; Chuyển Đổi Định Dạng</strong>
                     <button class="btn btn-sm" onclick="toggleMobileInspectorSheet(false)">Đóng ✕</button>
                 </div>
 
@@ -363,7 +464,7 @@
                     <div class="panel-header">
                         <div class="panel-title">
                             <svg width="16" height="16"><use href="#ico-pdf"/></svg>
-                            XUẤT HỒ SƠ PDF CHUẨN A4 &amp; IN ẤN
+                            XỬ LÝ PDF, MẬT KHẨU &amp; CHUYỂN ĐỔI ĐỊNH DẠNG
                         </div>
                     </div>
                     <div class="panel-body">
@@ -380,27 +481,55 @@
                             <div class="field-row config-full">
                                 <label for="mpFitMode">Bố cục trang:</label>
                                 <select id="mpFitMode" class="input-select">
-                                    <option value="fit" selected>Chuẩn tỷ lệ gốc (Không bao giờ méo chữ)</option>
+                                    <option value="fit" selected>Chuẩn tỷ lệ gốc (Không méo chữ)</option>
                                     <option value="fill">Phủ kín trang A4 (Không viền)</option>
                                 </select>
                             </div>
 
                             <div class="field-row">
-                                <label for="mpMarginMm">Lề trắng A4 (mm):</label>
+                                <label for="mpMarginMm">Lề A4 (mm):</label>
                                 <input type="number" id="mpMarginMm" class="input-num" value="6" min="0" max="40" step="1">
                             </div>
 
                             <div class="field-row">
-                                <label for="mpDpi">Độ nét xuất PDF:</label>
+                                <label for="mpDpi">Độ nét PDF:</label>
                                 <select id="mpDpi" class="input-select">
-                                    <option value="150">150 DPI (Nhẹ)</option>
-                                    <option value="300" selected>300 DPI (Chuẩn in)</option>
-                                    <option value="600">600 DPI (Siêu nét)</option>
+                                    <option value="150">150 DPI</option>
+                                    <option value="300" selected>300 DPI</option>
+                                    <option value="600">600 DPI</option>
                                 </select>
                             </div>
 
+                            <div class="field-row">
+                                <label for="mpCompressMode">Nén PDF:</label>
+                                <select id="mpCompressMode" class="input-select">
+                                    <option value="high_quality" selected>Nét cao nhất</option>
+                                    <option value="balanced">Cân bằng</option>
+                                    <option value="compact">Nhẹ gửi Mail</option>
+                                </select>
+                            </div>
+
+                            <div class="field-row">
+                                <label for="mpPageRange" title="Để trống để ghép toàn bộ, hoặc nhập 1-3, 5 để tách trang">Tách trang:</label>
+                                <input type="text" id="mpPageRange" class="input-text" style="width:96px;" placeholder="Tất cả (1-3)">
+                            </div>
+
+                            <!-- Password Protection & Watermark -->
                             <div class="field-row config-full">
-                                <label for="mpGlobalBgMode">Chế độ lọc đồng loạt:</label>
+                                <label for="mpPdfPassword" style="display:inline-flex; align-items:center; gap:5px;">
+                                    <svg width="13" height="13"><use href="#ico-lock"/></svg>
+                                    Mật khẩu khóa PDF:
+                                </label>
+                                <input type="password" id="mpPdfPassword" class="input-text" style="max-width:185px;" placeholder="Để trống = Không khóa" autocomplete="new-password">
+                            </div>
+
+                            <div class="field-row config-full">
+                                <label for="mpWatermarkText">Đóng dấu mờ (Watermark):</label>
+                                <input type="text" id="mpWatermarkText" class="input-text" style="max-width:185px;" placeholder="VD: BẢN SAO ĐỐI CHIẾU">
+                            </div>
+
+                            <div class="field-row config-full">
+                                <label for="mpGlobalBgMode">Lọc đồng loạt:</label>
                                 <select id="mpGlobalBgMode" class="input-select">
                                     <option value="white_bg" selected>AI Làm phẳng trắng &amp; Khử bóng</option>
                                     <option value="auto_bright">Màu văn phòng tươi nét</option>
@@ -411,15 +540,15 @@
                             </div>
 
                             <div class="config-full">
-                                <button class="btn" style="width:100%;" onclick="applyGlobalFilterToAllMultiPages()">
-                                    <svg width="14" height="14"><use href="#ico-magic-flat"/></svg>
-                                    Áp dụng chế độ lọc này cho toàn bộ trang
+                                <button class="btn btn-sm" style="width:100%;" onclick="applyGlobalFilterToAllMultiPages()">
+                                    <svg width="13" height="13"><use href="#ico-magic-flat"/></svg>
+                                    Áp dụng chế độ lọc cho toàn bộ trang
                                 </button>
                             </div>
                         </div>
 
-                        <div class="field-col" style="padding-top:10px; border-top:1px solid var(--lg-border-outer);">
-                            <label for="mpPdfFilename">Tên tệp PDF xuất ra (Tự bỏ dấu gạch dưới _):</label>
+                        <div class="field-col" style="padding-top:9px; border-top:1px solid var(--lg-border-outer);">
+                            <label for="mpPdfFilename">Tên tệp xuất ra (Tự bỏ dấu gạch dưới _):</label>
                             <input type="text" id="mpPdfFilename" class="input-text" value="Tai lieu scan A4.pdf" oninput="updateCleanNameHints()">
                             <div class="clean-filename-hint">
                                 <span>✓ Tệp tải về:</span>
@@ -427,7 +556,7 @@
                             </div>
                         </div>
 
-                        <div class="export-actions-grid" style="margin-top:4px;">
+                        <div class="export-actions-grid" style="margin-top:3px;">
                             <button id="btnExportA4Pdf" class="btn btn-xl btn-emerald" onclick="exportMultiModePDF()">
                                 <svg width="17" height="17"><use href="#ico-pdf"/></svg>
                                 XUẤT FILE PDF
@@ -438,9 +567,28 @@
                             </button>
                         </div>
 
+                        <!-- Bi-directional Format Conversion Section -->
+                        <div class="field-col" style="padding-top:8px; border-top:1px solid var(--lg-border-outer);">
+                            <label>Chuyển đổi sang định dạng khác:</label>
+                            <div class="convert-format-grid">
+                                <button id="btnExportWord" class="btn btn-sm" onclick="exportCurrentToWord()">
+                                    📄 Xuất Word (.doc)
+                                </button>
+                                <button id="btnExportExcel" class="btn btn-sm" onclick="exportCurrentToExcel()">
+                                    📊 Xuất Excel (.xls)
+                                </button>
+                                <button id="btnExportJpg" class="btn btn-sm" onclick="exportCurrentToImages('jpeg')">
+                                    🖼️ Xuất Ảnh (.jpg)
+                                </button>
+                                <button id="btnExportTxt" class="btn btn-sm" onclick="exportCurrentToTxt()">
+                                    📝 Xuất Văn bản (.txt)
+                                </button>
+                            </div>
+                        </div>
+
                         <button id="btnShareA4Pdf" class="btn" style="width:100%;" onclick="shareMultiModePDF()">
                             <svg width="15" height="15"><use href="#ico-share"/></svg>
-                            Chia sẻ nhanh File PDF (Zalo / Mail / Tệp trên Điện thoại)
+                            Chia sẻ nhanh PDF (Zalo / Mail / Tệp)
                         </button>
                     </div>
                 </article>
@@ -452,7 +600,6 @@
              =================================================================== -->
         <section id="viewDualMode" class="hidden">
 
-            <!-- Mobile Ergonomic Sub-Tabs (Only shown on Smartphone layout) -->
             <div class="mobile-dual-subtabs">
                 <div class="lg-segmented">
                     <button id="mSubFront" class="lg-seg-btn active" onclick="switchMobileDualPane('front')">1. Mặt Trước</button>
@@ -462,9 +609,7 @@
             </div>
 
             <div class="studio-grid-dual">
-                <!-- LEFT STACK: FRONT & BACK SLOTS -->
                 <div class="col-stack">
-                    <!-- Quick 2-file Auto Front/Back Classifier Bar -->
                     <div class="lg-surface" style="padding:10px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
                         <div style="font-size:12px; font-weight:700; color:var(--text-secondary);">
                             Mẹo nhanh: Chọn cùng lúc 2 ảnh để AI tự phân loại Mặt Trước &amp; Mặt Sau
@@ -499,7 +644,8 @@
                                     <svg width="14" height="14"><use href="#ico-upload"/></svg>
                                     Chọn tệp
                                 </button>
-                                <button class="btn btn-primary" onclick="triggerSmartCamera('front')">
+                                <!-- Camera hidden on PC Mode per requirement -->
+                                <button class="btn btn-primary mobile-scan-only" onclick="triggerSmartCamera('front')">
                                     <svg width="14" height="14"><use href="#ico-camera-ai"/></svg>
                                     Chụp Camera
                                 </button>
@@ -527,7 +673,7 @@
                                     <button id="btnRotL_front" class="btn btn-sm" onclick="rotateCard90('front', -90)" disabled>↺ -90°</button>
                                     <button id="btnRotR_front" class="btn btn-sm" onclick="rotateCard90('front', 90)" disabled>↻ +90°</button>
                                     <input type="range" id="rotSlider_front" class="slider" style="width:85px;" min="-45" max="45" step="0.1" value="0" oninput="onFineRotateChange('front', this.value)" disabled>
-                                    <input type="number" id="rotNum_front" class="input-num" style="width:58px;" min="-45" max="45" step="0.1" value="0.0" oninput="onFineRotateChange('front', this.value)" disabled>
+                                    <input type="number" id="rotNum_front" class="input-num" style="width:68px;" min="-45" max="45" step="0.1" value="0.0" oninput="onFineRotateChange('front', this.value)" disabled>
                                     <span class="control-label">°</span>
                                 </div>
                                 <div class="control-group ml-auto">
@@ -581,7 +727,7 @@
                                     <svg width="14" height="14"><use href="#ico-upload"/></svg>
                                     Chọn tệp
                                 </button>
-                                <button class="btn btn-primary" onclick="triggerSmartCamera('back')">
+                                <button class="btn btn-primary mobile-scan-only" onclick="triggerSmartCamera('back')">
                                     <svg width="14" height="14"><use href="#ico-camera-ai"/></svg>
                                     Chụp Camera
                                 </button>
@@ -609,7 +755,7 @@
                                     <button id="btnRotL_back" class="btn btn-sm" onclick="rotateCard90('back', -90)" disabled>↺ -90°</button>
                                     <button id="btnRotR_back" class="btn btn-sm" onclick="rotateCard90('back', 90)" disabled>↻ +90°</button>
                                     <input type="range" id="rotSlider_back" class="slider" style="width:85px;" min="-45" max="45" step="0.1" value="0" oninput="onFineRotateChange('back', this.value)" disabled>
-                                    <input type="number" id="rotNum_back" class="input-num" style="width:58px;" min="-45" max="45" step="0.1" value="0.0" oninput="onFineRotateChange('back', this.value)" disabled>
+                                    <input type="number" id="rotNum_back" class="input-num" style="width:68px;" min="-45" max="45" step="0.1" value="0.0" oninput="onFineRotateChange('back', this.value)" disabled>
                                     <span class="control-label">°</span>
                                 </div>
                                 <div class="control-group ml-auto">
@@ -640,7 +786,7 @@
                     </article>
                 </div>
 
-                <!-- RIGHT STACK: REAL-TIME A4 SHEET PREVIEW, MM CONFIG & CLEAN PDF EXPORT -->
+                <!-- RIGHT STACK: REAL-TIME A4 SHEET PREVIEW & EXPORT -->
                 <div class="col-stack" id="dualRightPane">
                     <article class="panel-card lg-surface">
                         <div class="panel-header">
@@ -731,6 +877,14 @@
                                     <input type="number" id="cfgMarginPadPct" class="input-num" value="1.2" step="0.2" min="0" max="10" oninput="onConfigParamChange()">
                                 </div>
 
+                                <div class="field-row config-full">
+                                    <label for="dualPdfPassword" style="display:inline-flex; align-items:center; gap:5px;">
+                                        <svg width="13" height="13"><use href="#ico-lock"/></svg>
+                                        Mật khẩu khóa PDF:
+                                    </label>
+                                    <input type="password" id="dualPdfPassword" class="input-text" style="max-width:185px;" placeholder="Để trống = Không khóa" autocomplete="new-password">
+                                </div>
+
                                 <div class="check-options-row config-full">
                                     <label class="checkbox-label">
                                         <input type="checkbox" id="cfgRoundedCorners" checked onchange="onConfigParamChange()">
@@ -782,17 +936,17 @@
             <svg width="20" height="20"><use href="#ico-upload"/></svg>
             <span>Thêm tệp</span>
         </button>
-        <button class="dock-item" onclick="mobileDockOpenSettings()">
-            <svg width="20" height="20"><use href="#ico-sliders"/></svg>
-            <span>Cấu hình</span>
+        <button class="dock-item" onclick="openOcrModal()">
+            <svg width="20" height="20"><use href="#ico-ocr"/></svg>
+            <span>OCR / Dịch</span>
         </button>
         <button class="dock-item dock-scan-orb" onclick="mobileDockTriggerScan()">
             <svg width="23" height="23"><use href="#ico-camera-ai"/></svg>
             <span>QUÉT AI</span>
         </button>
-        <button class="dock-item" onclick="mobileDockPrint()">
-            <svg width="20" height="20"><use href="#ico-print"/></svg>
-            <span>In A4</span>
+        <button class="dock-item" onclick="mobileDockOpenSettings()">
+            <svg width="20" height="20"><use href="#ico-sliders"/></svg>
+            <span>Xử lý PDF</span>
         </button>
         <button class="dock-item" onclick="mobileDockExportPdf()">
             <svg width="20" height="20"><use href="#ico-pdf"/></svg>
@@ -801,13 +955,13 @@
     </nav>
 
     <!-- =======================================================================
-         4. MODAL: 4-CORNER AI PERSPECTIVE RECTIFICATION (44px TOUCH + LOUPE)
+         4. MODAL: 4-CORNER AI PERSPECTIVE RECTIFICATION
          ======================================================================= -->
     <div id="cropModal" class="modal-backdrop no-print hidden">
         <div class="modal-dialog">
             <div class="modal-header">
                 <div>
-                    <h3 id="cropModalTitle">Bắt 4 Điểm Góc &amp; Làm Phẳng Không Méo Chữ (Homography Bicubic)</h3>
+                    <h3 id="cropModalTitle">Bắt 4 Điểm Góc &amp; Làm Phẳng Không Méo Chữ</h3>
                     <p>Kéo 4 điểm tròn vào 4 đỉnh trang giấy A4 — Kính lúp tự né ngón tay giúp đặt chuẩn từng pixel</p>
                 </div>
                 <button class="btn btn-icon-only" onclick="closeCropModal()" aria-label="Đóng">✕</button>
@@ -853,9 +1007,7 @@
                                 <svg width="15" height="15"><use href="#ico-scan-a4"/></svg>
                                 AI Tự Bắt 4 Điểm Trang Giấy
                             </button>
-                            <button class="btn" onclick="setFullCornersInModal()">
-                                Chọn toàn bộ khung ảnh
-                            </button>
+                            <button class="btn" onclick="setFullCornersInModal()">Chọn toàn bộ khung ảnh</button>
                             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
                                 <button class="btn" onclick="rotateCropModalSource(-90)">↺ Xoay trái 90°</button>
                                 <button class="btn" onclick="rotateCropModalSource(90)">↻ Xoay phải 90°</button>
@@ -873,13 +1025,13 @@
     </div>
 
     <!-- =======================================================================
-         5. MODAL: LIVE AI CAMERA VIEWFINDER + HTTP NATIVE HD CAMERA BRIDGE
+         5. MODAL: MOBILE LIVE AI CAMERA VIEWFINDER (SMARTPHONE ONLY)
          ======================================================================= -->
     <div id="cameraModal" class="modal-backdrop no-print hidden">
         <div class="modal-dialog" style="max-width:740px;">
             <div class="modal-header">
                 <div>
-                    <h3 id="cameraModalTitle">Quét Tài Liệu Trực Tiếp — AI Tự Bắt 4 Điểm A4</h3>
+                    <h3 id="cameraModalTitle">Quét Tài Liệu Di Động — AI Tự Bắt 4 Điểm A4</h3>
                     <p>Đặt tờ giấy A4 vào khung hình, giữ yên 1 giây để AI tự chụp hoặc bấm nút Chụp ngay</p>
                 </div>
                 <button class="btn btn-icon-only" onclick="closeCameraModal()" aria-label="Đóng">✕</button>
@@ -891,15 +1043,14 @@
                     <div id="cameraHudStatus" class="camera-hud-badge">Đang tìm 4 góc trang giấy A4...</div>
                 </div>
 
-                <div id="cameraErrorMsg" class="hidden" style="margin-top:12px; padding:12px 14px; border-radius:12px; background:var(--accent-blue-soft); color:var(--text-primary); border:1px solid var(--lg-border-outer); font-size:12.5px; line-height:1.5;">
-                </div>
+                <div id="cameraErrorMsg" class="hidden" style="margin-top:12px; padding:12px 14px; border-radius:12px; background:var(--accent-blue-soft); color:var(--text-primary); border:1px solid var(--lg-border-outer); font-size:12.5px; line-height:1.5;"></div>
 
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:14px; flex-wrap:wrap;">
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                         <button class="btn btn-sm" onclick="switchCameraFacing()">⇄ Đổi Camera</button>
-                        <button class="btn btn-sm btn-cyan" onclick="openNativeHdCameraFromModal()" title="Mở ứng dụng Camera gốc độ phân giải cao nhất của iPhone / Android">
+                        <button class="btn btn-sm btn-cyan" onclick="openNativeHdCameraFromModal()">
                             <svg width="14" height="14"><use href="#ico-camera-ai"/></svg>
-                            Mở Camera Gốc HD (iOS/Android)
+                            Camera Gốc HD (iOS/Android)
                         </button>
                         <label class="lg-switch-pill" style="padding:4px 9px;">
                             <input type="checkbox" id="toggleAutoShutter" checked>
@@ -920,14 +1071,289 @@
     </div>
 
     <!-- =======================================================================
-         6. MODAL: MỞ NHANH TRÊN ĐIỆN THOẠI ANDROID & iOS QUA MẠNG HTTP (QR)
+         6. MODAL: CỌ TẨY THÔNG MINH (SMART INPAINT ERASER — XÓA NGÓN TAY / VẾT BẨN)
+         ======================================================================= -->
+    <div id="eraserModal" class="modal-backdrop no-print hidden">
+        <div class="modal-dialog" style="max-width:860px;">
+            <div class="modal-header">
+                <div>
+                    <h3>Cọ Tẩy Thông Minh AI — Xóa Ngón Tay, Vết Nhăn, Ghim Bấm &amp; Chữ Thừa</h3>
+                    <p>Bôi trực tiếp lên vùng ngón tay che mép, vết ố bẩn hoặc chữ viết tay để bù nền giấy trắng mịn</p>
+                </div>
+                <button class="btn btn-icon-only" onclick="closeEraserModal()" aria-label="Đóng">✕</button>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+                <div class="toolbar-row" style="justify-content:space-between;">
+                    <div class="control-group">
+                        <span class="control-label">Cỡ cọ tẩy:</span>
+                        <input type="range" id="eraserRadiusSlider" class="slider" style="width:130px;" min="8" max="65" step="1" value="24" oninput="document.getElementById('eraserRadiusVal').textContent=this.value">
+                        <span id="eraserRadiusVal" class="slider-val">24</span>
+                        <span class="control-label">px</span>
+                    </div>
+                    <div class="toolbar-row">
+                        <button class="btn btn-sm" onclick="undoEraserStroke()">↶ Hoàn tác</button>
+                        <button class="btn btn-sm btn-emerald" onclick="applyEraserResult()">✓ Lưu kết quả tẩy</button>
+                    </div>
+                </div>
+                <div class="crop-canvas-stage" style="min-height:380px; max-height:66dvh;">
+                    <canvas id="eraserWorkCanvas" style="max-width:100%; max-height:62dvh; cursor:crosshair; border-radius:4px;"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+         7. MODAL: OCR 41 NGÔN NGỮ & HÌNH ẢNH DỊCH (AI PHOTO TRANSLATION)
+         ======================================================================= -->
+    <div id="ocrModal" class="modal-backdrop no-print hidden">
+        <div class="modal-dialog" style="max-width:1040px;">
+            <div class="modal-header">
+                <div>
+                    <h3>Nhận Diện Chữ OCR (41 Ngôn Ngữ) &amp; Dịch Trực Tiếp Hình Ảnh</h3>
+                    <p>Trích xuất văn bản độ chính xác cao, chuyển sang Word/Excel hoặc phủ lớp chữ dịch lên đúng vị trí ảnh gốc</p>
+                </div>
+                <button class="btn btn-icon-only" onclick="closeOcrModal()" aria-label="Đóng">✕</button>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+                <div class="toolbar-row" style="justify-content:space-between;">
+                    <div class="control-group">
+                        <span class="control-label">Ngôn ngữ tài liệu (41 ngôn ngữ):</span>
+                        <select id="ocrLangSelect" class="input-select"></select>
+                    </div>
+                    <div class="toolbar-row">
+                        <button id="btnRunOcrPage" class="btn btn-primary" onclick="runOcrOnCurrentPage()">
+                            <svg width="15" height="15"><use href="#ico-ocr"/></svg>
+                            Nhận Diện Trang Này
+                        </button>
+                        <button id="btnRunOcrAll" class="btn btn-cyan" onclick="runOcrOnAllPages()">
+                            OCR Toàn Bộ Hồ Sơ
+                        </button>
+                    </div>
+                </div>
+
+                <div id="ocrProgressBox" class="hidden" style="display:flex; flex-direction:column; gap:5px;">
+                    <div style="display:flex; justify-content:space-between; font-size:11.5px; font-weight:700;">
+                        <span id="ocrProgressLabel">Đang nhận diện...</span>
+                        <span id="ocrProgressPct">0%</span>
+                    </div>
+                    <div class="progress-bar-track">
+                        <div id="ocrProgressFill" class="progress-bar-fill"></div>
+                    </div>
+                </div>
+
+                <div class="ocr-modal-grid">
+                    <!-- Left: Extracted OCR Text -->
+                    <div class="crop-preview-box" style="display:flex; flex-direction:column; gap:9px;">
+                        <div style="display:flex; align-items:center; justify-content:space-between;">
+                            <strong style="font-size:12.5px;">Văn bản trích xuất (Có thể chỉnh sửa):</strong>
+                            <span id="ocrConfChip" class="status-chip">Chưa chạy OCR</span>
+                        </div>
+                        <textarea id="ocrResultText" class="ocr-textarea" placeholder="Bấm 'Nhận Diện Trang Này' để AI đọc toàn bộ chữ trên trang tài liệu..."></textarea>
+                        <div class="toolbar-row">
+                            <button class="btn btn-sm" onclick="copyOcrText()">📋 Sao chép chữ</button>
+                            <button class="btn btn-sm" onclick="exportCurrentToWord()">📄 Xuất Word (.doc)</button>
+                            <button class="btn btn-sm" onclick="exportCurrentToExcel()">📊 Xuất bảng Excel (.xls)</button>
+                        </div>
+                    </div>
+
+                    <!-- Right: AI Image Translation -->
+                    <div class="crop-preview-box" style="display:flex; flex-direction:column; gap:9px;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                            <strong style="font-size:12.5px;">Dịch văn bản &amp; Hình ảnh dịch:</strong>
+                            <div class="control-group">
+                                <span class="control-label">Dịch sang:</span>
+                                <select id="translateTargetSelect" class="input-select"></select>
+                                <button id="btnRunImageTranslate" class="btn btn-sm btn-emerald" onclick="runImageTranslation()">
+                                    Dịch &amp; Phủ Lên Ảnh
+                                </button>
+                            </div>
+                        </div>
+
+                        <textarea id="translatedResultText" class="ocr-textarea" style="min-height:110px;" placeholder="Bản dịch văn bản sẽ hiển thị tại đây..."></textarea>
+
+                        <div id="translatedImgWrap" class="hidden" style="display:flex; flex-direction:column; gap:8px; align-items:center;">
+                            <img id="translatedImagePreview" src="" alt="Hình ảnh đã dịch" style="max-width:100%; max-height:220px; border-radius:6px; box-shadow:var(--shadow-glass);">
+                            <div class="toolbar-row">
+                                <button class="btn btn-sm btn-primary" onclick="applyTranslatedImageToPage()">
+                                    ✓ Thay trang hiện tại bằng Ảnh Đã Dịch
+                                </button>
+                                <button class="btn btn-sm" onclick="downloadTranslatedImage()">
+                                    Tải Ảnh Dịch (.jpg)
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+         8. MODAL: CHỮ KÝ ĐIỆN TỬ & CON DẤU TÁCH NỀN (E-SIGNATURE PAD)
+         ======================================================================= -->
+    <div id="signModal" class="modal-backdrop no-print hidden">
+        <div class="modal-dialog" style="max-width:680px;">
+            <div class="modal-header">
+                <div>
+                    <h3>Chèn Chữ Ký Điện Tử &amp; Con Dấu Trong Suốt</h3>
+                    <p>Ký trực tiếp lên khung bên dưới hoặc tải ảnh chữ ký / con dấu trên giấy để AI tự động tách nền</p>
+                </div>
+                <button class="btn btn-icon-only" onclick="closeSignatureModal()" aria-label="Đóng">✕</button>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+                <div class="toolbar-row" style="justify-content:space-between;">
+                    <div class="control-group">
+                        <span class="control-label">Màu mực ký:</span>
+                        <select id="sigInkColor" class="input-select" onchange="updateSigPadColor()">
+                            <option value="#0f3d99" selected>Xanh bút bi (#0f3d99)</option>
+                            <option value="#111827">Đen mực in (#111827)</option>
+                            <option value="#c81e1e">Đỏ con dấu (#c81e1e)</option>
+                        </select>
+                    </div>
+                    <div class="toolbar-row">
+                        <button class="btn btn-sm" onclick="clearSigPad()">Xóa ký lại</button>
+                        <button class="btn btn-sm btn-cyan" onclick="document.getElementById('sigUploadInput').click()">
+                            Tải ảnh chữ ký / dấu (Tự tách nền)
+                        </button>
+                    </div>
+                </div>
+
+                <div class="signature-pad-box">
+                    <canvas id="sigPadCanvas" width="620" height="180"></canvas>
+                </div>
+
+                <div class="config-grid">
+                    <div class="field-row">
+                        <label for="sigTargetPage">Đặt lên trang:</label>
+                        <select id="sigTargetPage" class="input-select">
+                            <option value="current" selected>Trang đang chọn</option>
+                            <option value="last">Trang cuối cùng</option>
+                            <option value="all">Tất cả các trang</option>
+                        </select>
+                    </div>
+                    <div class="field-row">
+                        <label for="sigPositionPreset">Vị trí ký:</label>
+                        <select id="sigPositionPreset" class="input-select">
+                            <option value="br" selected>Góc phải bên dưới</option>
+                            <option value="bl">Góc trái bên dưới</option>
+                            <option value="bc">Chính giữa bên dưới</option>
+                            <option value="tr">Góc phải bên trên</option>
+                        </select>
+                    </div>
+                    <div class="field-row config-full">
+                        <label for="sigSizePct">Độ rộng chữ ký (% trang):</label>
+                        <input type="range" id="sigSizePct" class="slider" style="flex:1;" min="10" max="55" value="24" oninput="document.getElementById('sigSizeVal').textContent=this.value+'%'">
+                        <span id="sigSizeVal" class="slider-val">24%</span>
+                    </div>
+                </div>
+
+                <div id="activeSignaturesList" style="display:flex; flex-direction:column; gap:6px;"></div>
+
+                <div style="display:flex; justify-content:flex-end; gap:8px;">
+                    <button class="btn" onclick="closeSignatureModal()">Đóng</button>
+                    <button class="btn btn-emerald" onclick="addSignatureToDocument()">
+                        ✓ Chèn Chữ Ký Vào Hồ Sơ PDF
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+         9. MODAL: KHO HỒ SƠ THƯ MỤC & ĐỒNG BỘ ĐÁM MÂY ĐIỆN THOẠI <-> PC
+         ======================================================================= -->
+    <div id="vaultSyncModal" class="modal-backdrop no-print hidden">
+        <div class="modal-dialog" style="max-width:840px;">
+            <div class="modal-header">
+                <div>
+                    <h3>Kho Quản Lý Hồ Sơ &amp; Đồng Bộ Đám Mây (Điện Thoại ↔ Máy Tính)</h3>
+                    <p>Quét trên Điện thoại rồi chuyển tức thì sang Máy tính để chỉnh sửa, OCR, ký số &amp; chuyển đổi Word/Excel</p>
+                </div>
+                <button class="btn btn-icon-only" onclick="closeVaultSyncModal()" aria-label="Đóng">✕</button>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:14px;">
+                <div class="lg-segmented" style="align-self:flex-start;">
+                    <button id="btnTabVault" class="lg-seg-btn active" onclick="switchVaultSyncTab('vault')">📁 Kho Hồ Sơ Trên Máy</button>
+                    <button id="btnTabSync" class="lg-seg-btn" onclick="switchVaultSyncTab('sync')">☁️ Đồng Bộ Điện Thoại ↔ PC</button>
+                </div>
+
+                <!-- TAB A: KHO HỒ SƠ INDEXEDDB -->
+                <div id="paneVaultList" style="display:flex; flex-direction:column; gap:11px;">
+                    <div class="toolbar-row" style="justify-content:space-between;">
+                        <div class="control-group">
+                            <span class="control-label">Lưu vào thư mục:</span>
+                            <select id="vaultSaveFolder" class="input-select">
+                                <option value="contracts">Hợp đồng &amp; Công văn</option>
+                                <option value="invoices">Hóa đơn &amp; Chứng từ</option>
+                                <option value="study">Học tập &amp; Đề thi</option>
+                                <option value="id_cards">Giấy tờ &amp; CCCD</option>
+                            </select>
+                            <button class="btn btn-sm btn-emerald" onclick="saveCurrentProjectToVaultQuick()">
+                                + Lưu hồ sơ đang mở vào Kho
+                            </button>
+                        </div>
+                        <input type="text" id="vaultSearchInput" class="input-text" style="max-width:220px;" placeholder="Tìm tên hoặc chữ OCR..." oninput="refreshVaultListUI()">
+                    </div>
+
+                    <div class="vault-folder-bar" id="vaultFolderFilterBar"></div>
+                    <div id="vaultDocsContainer" class="vault-docs-list"></div>
+                </div>
+
+                <!-- TAB B: ĐỒNG BỘ P2P MÃ 6 SỐ & CLOUD DRIVE -->
+                <div id="paneCloudSync" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+                    <div class="ocr-modal-grid">
+                        <!-- Send from Phone / Device A -->
+                        <div class="crop-preview-box" style="display:flex; flex-direction:column; gap:10px;">
+                            <strong style="font-size:13px;">1. Gửi hồ sơ đang mở sang thiết bị khác:</strong>
+                            <p style="font-size:12px; color:var(--text-muted);">
+                                Dùng khi Anh vừa chụp quét xong trên Điện thoại và muốn đẩy toàn bộ trang sang Máy tính PC để xử lý tiếp.
+                            </p>
+                            <button class="btn btn-primary" onclick="startCloudSyncSendSession()">
+                                <svg width="15" height="15"><use href="#ico-cloud-sync"/></svg>
+                                Tạo Mã Đồng Bộ 6 Số
+                            </button>
+                            <div id="syncHostBox" class="hidden" style="display:flex; flex-direction:column; align-items:center; gap:8px;">
+                                <div id="syncGeneratedCode" class="sync-code-display">------</div>
+                                <div id="syncHostQrWrap" style="background:#fff; padding:10px; border-radius:12px;"></div>
+                                <span id="syncHostStatus" style="font-size:11.5px; font-weight:700; color:var(--accent-emerald);">Đang chờ kết nối...</span>
+                            </div>
+                        </div>
+
+                        <!-- Receive on PC / Device B -->
+                        <div class="crop-preview-box" style="display:flex; flex-direction:column; gap:10px;">
+                            <strong style="font-size:13px;">2. Nhận hồ sơ trên Máy tính PC:</strong>
+                            <p style="font-size:12px; color:var(--text-muted);">
+                                Nhập Mã 6 số đang hiển thị trên màn hình Điện thoại để tải trọn bộ trang quét về Máy tính.
+                            </p>
+                            <div style="display:flex; gap:8px;">
+                                <input type="text" id="syncReceiveCodeInput" class="input-text" maxlength="7" placeholder="Nhập mã 6 số (VD: 482915)" style="font-size:15px; font-weight:800; letter-spacing:0.08em;">
+                                <button class="btn btn-emerald" onclick="connectAndReceiveCloudSync()">Nhận Ngay</button>
+                            </div>
+                            <span id="syncReceiveStatus" style="font-size:11.5px; font-weight:600; color:var(--text-muted);"></span>
+
+                            <div style="margin-top:8px; padding-top:10px; border-top:1px solid var(--lg-border-outer); display:flex; flex-direction:column; gap:7px;">
+                                <strong style="font-size:12px;">Đồng bộ qua iCloud / Google Drive / OneDrive:</strong>
+                                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                                    <button class="btn btn-sm" onclick="exportCloudBackupFile()">⬇ Lưu gói Đám mây</button>
+                                    <button class="btn btn-sm" onclick="document.getElementById('cloudPkgInput').click()">⬆ Mở gói Đám mây</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+         10. MODAL: MỞ NHANH TRÊN ĐIỆN THOẠI ANDROID & iOS (QR)
          ======================================================================= -->
     <div id="qrModal" class="modal-backdrop no-print hidden">
         <div class="modal-dialog" style="max-width:460px;">
             <div class="modal-header">
                 <div>
-                    <h3>Mở ScanRinPro trên Điện thoại (Android &amp; iOS)</h3>
-                    <p>Quét mã QR hoặc mở đường dẫn HTTP cùng mạng Wi-Fi / LAN</p>
+                    <h3>Quét Tài Liệu Bằng Điện Thoại (iPhone &amp; Android)</h3>
+                    <p>Bản Máy tính dùng để quản lý &amp; chuyển đổi tệp — Hãy quét QR dưới đây để chụp tài liệu bằng Camera điện thoại</p>
                 </div>
                 <button class="btn btn-icon-only" onclick="closeQrConnectModal()" aria-label="Đóng">✕</button>
             </div>
@@ -935,32 +1361,34 @@
                 <div id="qrSvgContainer" style="background:#ffffff; padding:14px; border-radius:18px; box-shadow:var(--shadow-glass);"></div>
                 <div id="qrUrlList" style="width:100%; display:flex; flex-direction:column; gap:7px;"></div>
                 <p style="font-size:12px; color:var(--text-muted);">
-                    Trên iPhone &amp; Android, giao diện tự động chuyển sang <strong>Mobile Liquid Glass App</strong> và hỗ trợ chụp Camera gốc độ phân giải cao trực tiếp trên nền HTTP.
+                    Sau khi chụp quét trên Điện thoại, bấm <strong>Kho &amp; Đồng Bộ → Tạo Mã 6 Số</strong> để chuyển thẳng sang Máy tính chỉ trong 2 giây.
                 </p>
             </div>
         </div>
     </div>
 
     <!-- =======================================================================
-         7. BOTTOM STATUS BAR & COPYRIGHT
+         11. BOTTOM STATUS BAR & COPYRIGHT
          ======================================================================= -->
     <footer class="status-bar no-print">
         <div class="status-left">
             <span id="statusDot" class="status-dot"></span>
-            <span id="statusText">Sẵn sàng — AI tự bắt 4 điểm trang A4, làm phẳng không méo chữ, hỗ trợ JPG, PNG, WebP, HEIC (iPhone), PDF &amp; Ctrl+V.</span>
+            <span id="statusText">Sẵn sàng — OmniFix AI xóa bóng/ngón tay/vết nhăn, OCR 41 ngôn ngữ, Ký số, Mật khẩu PDF &amp; Chuyển đổi Word/Excel.</span>
         </div>
         <div class="status-copyright">
-            ScanRinPro v2.0 • copyright by Tiến Phạm - Ban QLDA ĐTXD công trình Nông Nghiệp - Thành Phố Đồng Nai.
+            ScanRinPro v3.0 • copyright by Tiến Phạm - Ban QLDA ĐTXD công trình Nông Nghiệp - Thành Phố Đồng Nai.
         </div>
     </footer>
 
-    <!-- TOAST NOTIFICATION -->
     <div id="toastEl" class="toast no-print">
         <span id="toastText">Thông báo</span>
     </div>
 
-    <!-- CORE VISION AI + APPLICATION CONTROLLER -->
+    <!-- MODULAR v3.0 ENGINE STACK -->
     <script src="./js/vision-ai.js"></script>
+    <script src="./js/ocr-translate.js"></script>
+    <script src="./js/pdf-toolbox.js"></script>
+    <script src="./js/vault-sync.js"></script>
     <script src="./js/app.js"></script>
 </body>
 </html>

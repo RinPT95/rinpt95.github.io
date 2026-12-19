@@ -1,9 +1,12 @@
-const CACHE_NAME = 'scanrinpro-v2.0.0';
+const CACHE_NAME = 'scanrinpro-v3.0.0';
 const CORE_ASSETS = [
     './',
     './index.html',
     './css/liquidglass.css',
     './js/vision-ai.js',
+    './js/ocr-translate.js',
+    './js/pdf-toolbox.js',
+    './js/vault-sync.js',
     './js/app.js',
     './icons/logo-scanrinpro.svg',
     './manifest.webmanifest'
