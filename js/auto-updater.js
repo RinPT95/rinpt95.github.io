@@ -24,8 +24,8 @@
     const GITHUB_VERSION_JSON_URL = 'https://rinpt95.github.io/version.json';
     const GITHUB_RELEASES_API_URL = 'https://api.github.com/repos/RinPT95/ScanRinPro/releases/latest';
     const DEFAULT_WEB_URL = 'https://rinpt95.github.io/';
-    const DEFAULT_APK_URL = 'https://rinpt95.github.io/downloads/ScanRinPro.apk';
-    const DEFAULT_IOS_PROFILE_URL = 'https://rinpt95.github.io/downloads/ScanRinPro-iOS.mobileconfig';
+    const DEFAULT_APK_URL = 'https://rinpt95.github.io/downloads/ScannerRin.apk';
+    const DEFAULT_IOS_PROFILE_URL = 'https://rinpt95.github.io/downloads/ScannerRin-iOS.mobileconfig';
 
     let _lastCheckResult = null;
 
@@ -87,7 +87,7 @@
             apkUrl: String(raw.apkUrl || DEFAULT_APK_URL),
             iosProfileUrl: String(raw.iosProfileUrl || DEFAULT_IOS_PROFILE_URL),
             releasePageUrl: String(raw.releasePageUrl || `https://github.com/RinPT95/ScanRinPro/releases/tag/v${sem.clean}`),
-            changelog: changelog.length ? changelog : [`Bản phát hành phần mềm ScanRinPro ${sem.clean}`],
+            changelog: changelog.length ? changelog : [`Bản phát hành phần mềm ScannerRin ${sem.clean}`],
             history,
             source: raw.source || 'manifest'
         };

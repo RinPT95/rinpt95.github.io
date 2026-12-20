@@ -1,72 +1,72 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <defs>
-    <linearGradient id="bgGrad" x1="10" y1="8" x2="118" y2="120" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0A58CA"/>
-      <stop offset="52%" stop-color="#0284C7"/>
-      <stop offset="100%" stop-color="#0D9488"/>
+    <linearGradient id="srBgGrad" x1="10" y1="6" x2="118" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1838"/>
+      <stop offset="50%" stop-color="#0D5BE1"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
     </linearGradient>
-    <linearGradient id="domeSheen" x1="64" y1="6" x2="64" y2="62" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    <radialGradient id="srAmbientGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(64 56) rotate(90) scale(52 56)">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#0B1838" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="srDomeSheen" x1="64" y1="6" x2="64" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="rimGrad" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.62"/>
-      <stop offset="50%" stop-color="#E0F2FE" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#99F6E4" stop-opacity="0.44"/>
+    <linearGradient id="srRimGrad" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#5EEAD4" stop-opacity="0.58"/>
     </linearGradient>
-    <linearGradient id="frontSheetGrad" x1="34" y1="28" x2="88" y2="102" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
-      <stop offset="100%" stop-color="#E6F6FF" stop-opacity="0.93"/>
+    <linearGradient id="srDocTop" x1="64" y1="22" x2="64" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#F0F9FF"/>
+      <stop offset="100%" stop-color="#BAE6FD"/>
     </linearGradient>
-    <linearGradient id="beamCurtain" x1="64" y1="50" x2="64" y2="78" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#34D399" stop-opacity="0.0"/>
-      <stop offset="50%" stop-color="#34D399" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#34D399" stop-opacity="0.0"/>
+    <linearGradient id="srGlassPocket" x1="64" y1="59" x2="64" y2="103" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.46"/>
+      <stop offset="45%" stop-color="#0284C7" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#07132C" stop-opacity="0.84"/>
     </linearGradient>
-    <linearGradient id="beamCore" x1="16" y1="64" x2="112" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#34D399" stop-opacity="0.2"/>
-      <stop offset="20%" stop-color="#6EE7B7" stop-opacity="0.95"/>
-      <stop offset="50%" stop-color="#ECFDF5" stop-opacity="1"/>
-      <stop offset="80%" stop-color="#6EE7B7" stop-opacity="0.95"/>
-      <stop offset="100%" stop-color="#34D399" stop-opacity="0.2"/>
+    <linearGradient id="srPocketRim" x1="24" y1="59" x2="104" y2="103" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.32"/>
     </linearGradient>
-    <clipPath id="squircleClip">
+    <linearGradient id="srLaserCore" x1="18" y1="60" x2="110" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.15"/>
+      <stop offset="18%" stop-color="#34D399" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="82%" stop-color="#34D399" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0.15"/>
+    </linearGradient>
+    <clipPath id="srSquircleClip">
       <rect x="6" y="6" width="116" height="116" rx="30"/>
     </clipPath>
   </defs>
 
-  <!-- Liquid Glass Squircle Body -->
-  <g clip-path="url(#squircleClip)">
-    <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#bgGrad)"/>
-    <ellipse cx="64" cy="14" rx="66" ry="38" fill="url(#domeSheen)"/>
+  <g clip-path="url(#srSquircleClip)">
+    <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#srBgGrad)"/>
+    <rect x="6" y="6" width="116" height="116" fill="url(#srAmbientGlow)"/>
+    <ellipse cx="64" cy="12" rx="64" ry="34" fill="url(#srDomeSheen)"/>
   </g>
-  <rect x="7.25" y="7.25" width="113.5" height="113.5" rx="28.75" stroke="url(#rimGrad)" stroke-width="2.2"/>
+  <rect x="7.2" y="7.2" width="113.6" height="113.6" rx="28.8" stroke="url(#srRimGrad)" stroke-width="2.2"/>
 
-  <!-- Back Translucent Glass Sheet (Merge / 2-Sided Indicator) -->
-  <rect x="44" y="23" width="50" height="70" rx="8" fill="#E0F7FF" fill-opacity="0.32" stroke="#FFFFFF" stroke-opacity="0.52" stroke-width="1.6"/>
+  <path d="M21 33V25C21 21.6863 23.6863 19 27 19H35" stroke="#BAE6FD" stroke-width="4.6" stroke-linecap="round"/>
+  <path d="M93 19H101C104.314 19 107 21.6863 107 25V33" stroke="#BAE6FD" stroke-width="4.6" stroke-linecap="round"/>
+  <path d="M21 95V103C21 106.314 23.6863 109 27 109H35" stroke="#7DD3FC" stroke-width="4.6" stroke-linecap="round" stroke-opacity="0.88"/>
+  <path d="M93 109H101C104.314 109 107 106.314 107 103V95" stroke="#7DD3FC" stroke-width="4.6" stroke-linecap="round" stroke-opacity="0.88"/>
 
-  <!-- Front Crisp A4 / CCCD Glass Sheet with Folded Corner -->
-  <path d="M42 29H75L88 42V94C88 98.4183 84.4183 102 80 102H42C37.5817 102 34 98.4183 34 94V37C34 32.5817 37.5817 29 42 29Z" fill="url(#frontSheetGrad)" stroke="#FFFFFF" stroke-width="1.4"/>
-  <path d="M75 29V38C75 40.2091 76.7909 42 79 42H88L75 29Z" fill="#BAE6FD" fill-opacity="0.88"/>
+  <rect x="34" y="22" width="60" height="74" rx="8" fill="url(#srDocTop)"/>
+  <rect x="41" y="29" width="15" height="15" rx="4.2" fill="#0D5BE1"/>
+  <path d="M45.8 40.5V32.5H49.3C50.9 32.5 51.9 33.4 51.9 34.8C51.9 36.0 51.1 36.8 49.8 37.0L52.1 40.5M45.8 36.9H49.1" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="62" y1="33.5" x2="84" y2="33.5" stroke="#0D5BE1" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="62" y1="41.2" x2="79" y2="41.2" stroke="#0284C7" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.72"/>
+  <line x1="42" y1="51.2" x2="84" y2="51.2" stroke="#0284C7" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.52"/>
 
-  <!-- Smart AI / ID Portrait-QR Badge + Crisp Text Lines -->
-  <rect x="41" y="39" width="14" height="14" rx="3.8" fill="#0A66E6" fill-opacity="0.9"/>
-  <circle cx="48" cy="44.2" r="2.5" fill="#FFFFFF"/>
-  <path d="M43.8 50.5C44.6 48.5 46.1 47.7 48 47.7C49.9 47.7 51.4 48.5 52.2 50.5" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
+  <rect x="24" y="60" width="80" height="42" rx="11" fill="url(#srGlassPocket)" stroke="url(#srPocketRim)" stroke-width="1.8"/>
+  <line x1="42" y1="73.5" x2="84" y2="73.5" stroke="#E0F2FE" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.74"/>
+  <line x1="42" y1="84" x2="73" y2="84" stroke="#67E8F9" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.58"/>
 
-  <line x1="60" y1="42.5" x2="73" y2="42.5" stroke="#0A66E6" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.82"/>
-  <line x1="60" y1="50.5" x2="80" y2="50.5" stroke="#0A66E6" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.58"/>
-  <line x1="41" y1="76.5" x2="80" y2="76.5" stroke="#0D9488" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.78"/>
-  <line x1="41" y1="86.5" x2="69" y2="86.5" stroke="#0D9488" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.56"/>
-
-  <!-- 4 Smooth Rounded AI Corner-Lock Brackets -->
-  <path d="M22 36V26C22 22.6863 24.6863 20 28 20H38" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="round"/>
-  <path d="M90 20H100C103.314 20 106 22.6863 106 26V36" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="round"/>
-  <path d="M106 92V102C106 105.314 103.314 108 100 108H90" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="round"/>
-  <path d="M38 108H28C24.6863 108 22 105.314 22 102V92" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="round"/>
-
-  <!-- Luminous Emerald-Cyan Optical Scan Curtain & Laser Core -->
-  <rect x="20" y="50" width="88" height="28" rx="6" fill="url(#beamCurtain)"/>
-  <line x1="16" y1="64" x2="112" y2="64" stroke="#10B981" stroke-opacity="0.45" stroke-width="9" stroke-linecap="round"/>
-  <line x1="16" y1="64" x2="112" y2="64" stroke="url(#beamCore)" stroke-width="4.8" stroke-linecap="round"/>
+  <line x1="19" y1="60" x2="109" y2="60" stroke="#10B981" stroke-opacity="0.48" stroke-width="9" stroke-linecap="round"/>
+  <line x1="19" y1="60" x2="109" y2="60" stroke="url(#srLaserCore)" stroke-width="4.4" stroke-linecap="round"/>
 </svg>

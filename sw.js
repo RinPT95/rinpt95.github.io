@@ -1,4 +1,4 @@
-const CACHE_NAME = 'scanrinpro-v4.2.0';
+const CACHE_NAME = 'scannerrin-v5.0.0';
 const CORE_ASSETS = [
     './',
     './index.html',
@@ -11,9 +11,11 @@ const CORE_ASSETS = [
     './js/ocr-translate.js',
     './js/pdf-toolbox.js',
     './js/vault-sync.js',
+    './js/editor-suite.js',
     './js/mobile-native.js',
     './js/auto-updater.js',
     './js/app.js',
+    './icons/logo-scannerrin.svg',
     './icons/logo-scanrinpro.svg',
     './icons/apple-touch-icon.png',
     './icons/icon-192.png',

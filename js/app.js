@@ -1,16 +1,17 @@
 /**
- * ScanRinPro v4.0.0 — Main Application Controller (iOS & Android Mobile App + PC Hub Edition)
- * [LOCKED & VERIFIED] Adaptive Mobile Scanner App (APK / iOS) & PC Document Hub Engine
+ * ScannerRin v5.0.0 — Main Application Controller (iOS & Android Mobile App + PC Hub Edition)
+ * [LOCKED & VERIFIED] Prismatic Liquid Glass Mobile Scanner App (APK / iOS) & PC Document Hub Engine
  *
  * Modules:
- * 1. Adaptive Device Detector (PC Full Studio vs Mobile Liquid Glass Native/Standalone App Shell)
- * 2. Multi-Format High-DPI Offline Decoder (JPG, PNG, WebP, iPhone HEIC/HEIF, Multi-Page PDF, Word/Excel)
- * 3. Mode 1 (Default): Smart A4 Document Scanner (AI 4-Corner + 3D Non-Distorting Dewarp + OmniFix 6-Layer Cleaning)
- * 4. Mode 2: 2-Sided Document / CCCD 1:1 Millimeter Composer on A4
- * 5. Mobile AI Camera Studio (Batch Continuous Scan + Hardware Torch + Live AI Quad + Native HD Camera Bridge)
- * 6. Touch-Ergonomic 4-Corner Crop Modal (44px Handles + Thumb-Avoiding Crosshair Loupe)
- * 7. Clean Space-Named Multi-Format Exporter (0% '_' underscores) via MobileNative Filesystem/Share Bridge
- * 8. 41-Language OCR, Image Translation, E-Signature, 128-bit PDF Password & Phone <-> PC Cloud Sync
+ * 1. Adaptive Device Detector (PC Full Studio vs Mobile Prismatic Liquid Glass Standalone App Shell)
+ * 2. 3-Pillar Hub Architecture: Các tài liệu (Docs Hub) | Bàn làm việc (Studio) | Hành động (3-Tab Action Center)
+ * 3. Multi-Format High-DPI Offline Decoder (JPG, PNG, WebP, iPhone HEIC/HEIF, Multi-Page PDF, Word/Excel)
+ * 4. Smart A4 Document Scanner (AI 4-Corner + 3D Non-Distorting Dewarp + OmniFix 6-Layer Cleaning)
+ * 5. 2-Sided Document / CCCD / Passport 1:1 Millimeter Composer on A4 + Auto Front/Back AI
+ * 6. Multi-Mode Fullscreen Camera Studio (Passport, Document, 1/2-Sided ID Card, +10 Pages Batch, Extract Text)
+ * 7. EditorSuite Annotation & Privacy Studio (Optical Highlighter, Mosaic/Gaussian Blur, Hide/Redact, Text + 400% Zoom)
+ * 8. RinPDF 3-Band Smart PDF Compression, Clean Space-Named Multi-Format Exporter (0% '_' underscores)
+ * 9. Settings Suite: Salted SHA-256 App Passcode Lock, WebAuthn Biometric Unlock & 30-Day Smart Trash
  */
 (function () {
     'use strict';
@@ -25,7 +26,7 @@
             : 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
 
-    const APP_VERSION = '4.2.0';
+    const APP_VERSION = '5.0.0';
 
     const PRESETS = {
         cccd_exact:     { w: 85.6,  h: 53.98, rounded: true  },
@@ -56,8 +57,12 @@
 
     const appState = {
         version: APP_VERSION,
+        mainNav: 'docs',
+        actionsTab: 'scan',
+        docsHubFolder: 'all',
+        pendingPostImportAction: null,
         mode: 'a4',
-        theme: 'light',
+        theme: 'dark',
         layoutOverride: 'auto',
         device: {
             platform: 'desktop',
@@ -76,6 +81,17 @@
         activeVaultFolder: 'all',
         eraserUndoStack: [],
         lastTranslatedCanvas: null,
+
+        // EditorSuite Interactive Annotation Context
+        annotate: {
+            tool: 'highlight',
+            highlightColor: 'yellow',
+            zoomPct: 100,
+            target: null,
+            baseCanvas: null,
+            dragStart: null,
+            undoStack: []
+        },
 
         // Mode 2: Dual-Side Document / ID Card Composer
         activeStage: 'front',
@@ -99,8 +115,13 @@
         cropTarget: null,
         cropDragIdx: -1,
 
-        // Live AI Camera & Batch Continuous Scan Context (Smartphone App)
+        // Live AI Camera & Multi-Mode Continuous Scan Context (Smartphone App)
         cameraTarget: 'a4',
+        cameraPresetMode: 'doc',
+        cameraAutoMode: true,
+        cameraGridOn: false,
+        cameraIdSides: 'both',
+        cameraIdStep: 1,
         cameraFitMode: 'cover',
         cameraStream: null,
         cameraFacing: 'environment',
@@ -191,9 +212,9 @@
     function toggleGlassTheme() {
         appState.theme = appState.theme === 'light' ? 'dark' : 'light';
         document.documentElement.setAttribute('data-theme', appState.theme);
-        try { localStorage.setItem('scanrinpro_theme', appState.theme); } catch (_) {}
+        try { localStorage.setItem('scannerrin_theme_v5', appState.theme); } catch (_) {}
         if (window.MobileNative) MobileNative.syncNativeStatusBar(appState.theme);
-        showToast(appState.theme === 'dark' ? 'Đã bật giao diện Dark Liquid Glass' : 'Đã bật giao diện Crystal Light Glass');
+        showToast(appState.theme === 'dark' ? 'Đã bật giao diện Kính Đêm Sâu (Prismatic Obsidian)' : 'Đã bật giao diện Kính Pha Lê Sáng');
     }
 
     function switchMobileDualPane(pane) {
@@ -459,8 +480,11 @@
         syncActiveA4StageUI();
 
         if (added > 0) {
+            if (appState.mode !== 'a4') switchAppMode('a4');
+            switchMainNav('studio');
             setStatus(`Đã quét & tự làm phẳng thành công ${added} trang tài liệu A4.`);
             showToast(`AI đã quét & làm phẳng ${added} trang!`);
+            consumePendingPostImportAction();
         }
     }
 
@@ -752,6 +776,7 @@
         const container = document.getElementById('mpPagesContainer');
         const badge = document.getElementById('mpCountBadge');
         if (badge) badge.textContent = appState.multiPages.length;
+        syncDocsActiveSessionBanner();
         if (!container) return;
 
         if (!appState.multiPages.length) {
@@ -1099,6 +1124,7 @@
                     setStatus(`Đã nhận diện & làm rõ nét: ${detail}.`);
                     showToast(routed.targetSide !== side ? `AI tự nhận diện ${detail} → Đã xếp đúng ô!` : `Đã nạp ${detail}!`);
                 }
+                switchMainNav('studio');
             }
         } catch (err) {
             console.error(err);
@@ -1152,6 +1178,7 @@
                 setStatus('AI đã tự phân loại Mặt Trước (Ảnh / QR) & Mặt Sau CCCD (Chip SIM / Dấu mộc) thành công.');
                 showToast('AI đã phân loại chuẩn Mặt Trước & Mặt Sau CCCD!');
             }
+            switchMainNav('studio');
         } catch (err) {
             console.error(err);
             setStatus('Lỗi nạp nhanh 2 mặt CCCD: ' + err.message, 'error');
@@ -1455,6 +1482,7 @@
         if (appState.mode === 'dual') {
             buildDualPrintAreaDom(layout);
         }
+        syncDocsActiveSessionBanner();
     }
 
     function buildDualPrintAreaDom(layout) {
@@ -1525,6 +1553,7 @@
                 const decoded = await decodeFileToCanvases(files[0], false);
                 if (decoded.length) {
                     const routed = ingestAndAutoRouteCccdCanvas(decoded[0].canvas, 'Anh chup Camera', side);
+                    switchMainNav('studio');
                     showToast(`AI nhận diện & làm rõ nét: ${routed.label || (routed.targetSide === 'front' ? 'Mặt Trước' : 'Mặt Sau')}!`);
                 }
             }
@@ -1572,7 +1601,7 @@
         const btn = document.getElementById('btnCameraViewMode');
         if (modal) modal.setAttribute('data-fit', appState.cameraFitMode);
         if (btn) {
-            btn.textContent = appState.cameraFitMode === 'cover' ? '⛶ Tràn màn' : '▭ Toàn khung';
+            btn.textContent = appState.cameraFitMode === 'cover' ? '⛶' : '▭';
         }
         if (window.MobileNative) MobileNative.triggerHapticFeedback('light');
     }
@@ -1647,7 +1676,7 @@
         }
     }
 
-    async function openCameraModal(target) {
+    async function openCameraModal(target, presetOverride) {
         appState.cameraTarget = target;
         appState.cameraStableFrames = 0;
         appState.cameraLastQuad = null;
@@ -1655,18 +1684,24 @@
         appState.cameraBatchPages = [];
         appState.cameraTorchOn = false;
         appState.cameraCooldownUntil = 0;
+        appState.cameraIdStep = 1;
 
         const modal = document.getElementById('cameraModal');
         const viewBtn = document.getElementById('btnCameraViewMode');
-        const guideBox = document.getElementById('cameraGuideBox');
-        const batchWrap = document.getElementById('batchScanSwitchWrap');
 
         if (modal) modal.setAttribute('data-fit', appState.cameraFitMode || 'cover');
         if (viewBtn) {
-            viewBtn.textContent = (appState.cameraFitMode || 'cover') === 'cover' ? '⛶ Tràn màn' : '▭ Toàn khung';
+            viewBtn.textContent = (appState.cameraFitMode || 'cover') === 'cover' ? '⛶' : '▭';
         }
-        if (guideBox) guideBox.classList.toggle('guide-card', target !== 'a4');
-        if (batchWrap) batchWrap.classList.toggle('hidden', target !== 'a4');
+
+        const inferredPreset = presetOverride || (
+            target === 'a4'
+                ? (appState.cameraPresetMode === 'batch10' || appState.cameraPresetMode === 'ocr' ? appState.cameraPresetMode : 'doc')
+                : (appState.config.preset === 'passport' ? 'passport' : 'id_card')
+        );
+        selectCameraPresetMode(inferredPreset, true);
+        if (target === 'back') appState.cameraTarget = 'back';
+
         setCameraLockedVisualState(false);
         syncCameraBatchTrayUI();
 
@@ -1690,18 +1725,18 @@
         if (torchBtn) {
             torchBtn.classList.add('hidden');
             torchBtn.classList.remove('torch-active');
-            torchBtn.textContent = '⚡ Flash: Tắt';
+            torchBtn.textContent = '⚡ Flash';
         }
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             if (errBox) {
                 errBox.innerHTML =
                     '<strong>Chế độ HTTP mạng LAN:</strong> Trình duyệt khóa luồng Video trực tiếp trên địa chỉ chưa bật HTTPS.<br>' +
-                    'Hãy bấm nút <strong>"Camera Gốc HD"</strong> bên dưới để chụp độ phân giải tối đa và AI tự bắt 4 góc ngay!';
+                    'Hãy bấm nút <strong>"Cam HD"</strong> hoặc <strong>"🖼️ Ảnh"</strong> bên dưới để chụp độ phân giải tối đa và AI tự bắt 4 góc ngay!';
                 errBox.classList.remove('hidden');
             }
             if (captureBtn) captureBtn.disabled = true;
-            if (hud) hud.textContent = 'Bấm "Camera Gốc HD" bên dưới để chụp nét tối đa';
+            if (hud) hud.textContent = 'Bấm "Cam HD" bên dưới để chụp nét tối đa';
             return;
         }
 
@@ -1734,7 +1769,7 @@
         } catch (_) {
             if (errBox) {
                 errBox.innerHTML =
-                    'Không mở được luồng Camera trực tiếp. Hãy cấp quyền Camera cho ứng dụng hoặc bấm <strong>"Camera Gốc HD"</strong> ở thanh dưới để chụp ngay!';
+                    'Không mở được luồng Camera trực tiếp. Hãy cấp quyền Camera cho ứng dụng hoặc bấm <strong>"Cam HD"</strong> ở thanh dưới để chụp ngay!';
                 errBox.classList.remove('hidden');
             }
             if (captureBtn) captureBtn.disabled = true;
@@ -1759,11 +1794,13 @@
             const octx = overlay.getContext('2d');
             octx.clearRect(0, 0, boxW, boxH);
 
-            // Sheet-swap cooldown after Batch Auto-Shutter so user has 2.2s to place next page
+            // Sheet-swap / card-flip cooldown after Auto-Shutter
             if (Date.now() < appState.cameraCooldownUntil) {
                 setCameraLockedVisualState(false);
                 if (hud) {
-                    hud.textContent = `✓ Đã chụp trang ${appState.cameraBatchPages.length} — Đưa tờ tiếp theo vào khung...`;
+                    hud.textContent = appState.cameraPresetMode === 'id_card' && appState.cameraIdStep === 2
+                        ? '✓ Đã chụp Mặt 1 — Hãy lật sang Mặt 2 của Thẻ căn cước...'
+                        : `✓ Đã chụp trang ${appState.cameraBatchPages.length} — Đưa tờ tiếp theo vào khung...`;
                 }
                 return;
             }
@@ -1872,9 +1909,15 @@
                 appState.cameraSmoothedQuad = null;
                 setCameraLockedVisualState(false);
                 if (hud) {
-                    hud.textContent = appState.cameraTarget === 'a4'
-                        ? 'Đưa đủ 4 góc trang giấy A4 vào khung dẫn hướng...'
-                        : 'Đưa đủ 4 góc giấy tờ / thẻ vào khung dẫn hướng...';
+                    if (appState.cameraPresetMode === 'id_card') {
+                        hud.textContent = appState.cameraIdSides === 'both'
+                            ? `Thẻ căn cước (Mặt ${appState.cameraIdStep}/2): Đưa thẻ vào khung xanh...`
+                            : 'Thẻ căn cước: Đưa đủ 4 góc thẻ vào khung xanh...';
+                    } else if (appState.cameraPresetMode === 'passport') {
+                        hud.textContent = 'Hộ chiếu: Đưa trang hộ chiếu vào khung xanh dẫn hướng...';
+                    } else {
+                        hud.textContent = 'Đang chờ tài liệu — Đưa 4 góc trang giấy vào khung...';
+                    }
                 }
             }
         }, 160);
@@ -1923,6 +1966,7 @@
         syncCameraBatchTrayUI();
         document.getElementById('cameraModal').classList.add('hidden');
         if (count > 0) {
+            switchMainNav('studio');
             if (window.MobileNative) MobileNative.triggerHapticFeedback('success');
             setStatus(`AI đã quét, bắt 4 góc & làm phẳng đồng loạt ${count} trang A4 thành công.`);
             showToast(`Đã quét & làm phẳng ${count} trang A4!`);
@@ -1937,6 +1981,11 @@
         }
         stopCameraStream();
         document.getElementById('cameraModal').classList.add('hidden');
+        if (appState.cameraPresetMode === 'id_card' && appState.cameraIdStep === 2) {
+            appState.cameraIdStep = 1;
+            switchAppMode('dual');
+            switchMainNav('studio');
+        }
     }
 
     function captureCameraFrame() {
@@ -1961,9 +2010,11 @@
 
         triggerShutterVisualAndHaptic();
 
+        const preset = appState.cameraPresetMode;
         const target = appState.cameraTarget;
-        const isBatchMode = target === 'a4' && Boolean(document.getElementById('toggleBatchScan')?.checked);
+        const isBatchMode = preset === 'batch10' || (target === 'a4' && Boolean(document.getElementById('toggleBatchScan')?.checked));
 
+        // 1. Batch (+10 trang) Continuous Capture
         if (isBatchMode) {
             const tw = 120;
             const th = Math.max(80, Math.round((c.height / c.width) * tw));
@@ -1984,21 +2035,49 @@
             return;
         }
 
+        // 2. Guided 2-Sided ID Card (Cả hai mặt — Step 1 -> Step 2)
+        if (preset === 'id_card' && appState.cameraIdSides === 'both' && appState.cameraIdStep === 1) {
+            if (appState.mode !== 'dual') switchAppMode('dual');
+            ingestAndAutoRouteCccdCanvas(c, 'CCCD Camera Mat 1', 'front');
+            appState.cameraIdStep = 2;
+            appState.cameraCooldownUntil = Date.now() + 2200;
+            appState.cameraStableFrames = 0;
+            appState.cameraSmoothedQuad = null;
+            showToast('✓ Đã chụp Mặt 1! Hãy lật sang Mặt 2 của Thẻ căn cước');
+            return;
+        }
+
         stopCameraStream();
         document.getElementById('cameraModal').classList.add('hidden');
 
-        if (target === 'a4') {
+        if (preset === 'id_card' || preset === 'passport' || target !== 'a4') {
+            if (appState.mode !== 'dual') switchAppMode('dual');
+            const fallbackSide = (preset === 'id_card' && appState.cameraIdStep === 2)
+                ? (appState.front.processedCanvas && !appState.back.processedCanvas ? 'back' : 'front')
+                : (target === 'back' ? 'back' : 'front');
+            appState.cameraIdStep = 1;
+            const routed = ingestAndAutoRouteCccdCanvas(c, preset === 'passport' ? 'Ho chieu Camera' : 'Anh chup Camera', fallbackSide);
+            switchMainNav('studio');
+            const detail = preset === 'passport'
+                ? 'Hộ chiếu (125 × 88 mm)'
+                : (routed.label || (routed.targetSide === 'front' ? 'Mặt Trước' : 'Mặt Sau'));
+            setStatus(`Đã chụp & nhận diện ${detail} từ Camera.`);
+            showToast(`AI nhận diện & làm rõ nét: ${detail}!`);
+        } else {
             if (appState.mode !== 'a4') switchAppMode('a4');
             addA4ScannedPage(c, `Trang A4 Camera ${appState.multiPages.length + 1}`, false);
             renderMultiPagesGrid();
             syncActiveA4StageUI();
-            setStatus('AI đã chụp, bắt 4 điểm góc và làm rõ nét trang A4 thành công.');
-            showToast('Đã quét & làm rõ nét trang A4!');
-        } else {
-            const routed = ingestAndAutoRouteCccdCanvas(c, 'Anh chup Camera', target);
-            const detail = routed.label || (routed.targetSide === 'front' ? 'Mặt Trước' : 'Mặt Sau');
-            setStatus(`Đã chụp & nhận diện ${detail} từ Camera.`);
-            showToast(`AI nhận diện & làm rõ nét: ${detail}!`);
+            switchMainNav('studio');
+            if (preset === 'ocr' || appState.pendingPostImportAction === 'edit_ocr') {
+                appState.pendingPostImportAction = null;
+                openOcrModal();
+                setTimeout(() => runOcrOnCurrentPage(), 120);
+            } else {
+                consumePendingPostImportAction();
+                setStatus('AI đã chụp, bắt 4 điểm góc và làm rõ nét trang A4 thành công.');
+                showToast('Đã quét & làm rõ nét trang A4!');
+            }
         }
     }
 
@@ -3896,6 +3975,7 @@
         }
         const saved = await VaultSync.saveDocumentToVault(payload);
         await refreshVaultListUI();
+        await renderDocsHubGrid();
         setStatus(`Đã lưu hồ sơ "${saved.title}" (${saved.pageCount} trang) vào Kho lưu trữ.`);
         showToast(`Đã lưu vào Kho: ${saved.title}`);
     }
@@ -3953,15 +4033,22 @@
         }
         await restoreProjectFromSyncPayload(doc);
         closeVaultSyncModal();
+        switchMainNav('studio');
         setStatus(`Đã mở hồ sơ "${doc.title}" (${doc.pageCount} trang) từ Kho lưu trữ.`);
         showToast(`Đã mở: ${doc.title}`);
     }
 
     async function deleteDocumentFromVault(docId) {
         if (!window.VaultSync) return;
-        await VaultSync.deleteVaultDocument(docId);
+        if (typeof VaultSync.moveDocumentToTrash === 'function') {
+            await VaultSync.moveDocumentToTrash(docId);
+        } else {
+            await VaultSync.deleteVaultDocument(docId);
+        }
         await refreshVaultListUI();
-        showToast('Đã xóa hồ sơ khỏi Kho lưu trữ.');
+        await renderDocsHubGrid();
+        await syncSettingsModalUI();
+        showToast('Đã chuyển hồ sơ vào Thùng rác thông minh (lưu giữ 30 ngày).');
     }
 
     async function startCloudSyncSendSession() {
@@ -4006,8 +4093,10 @@
             });
             await restoreProjectFromSyncPayload(payload);
             await VaultSync.saveDocumentToVault(payload);
+            await renderDocsHubGrid();
             if (statusEl) statusEl.textContent = '✓ Đã nhận thành công toàn bộ trang quét!';
             closeVaultSyncModal();
+            switchMainNav('studio');
             setStatus(`Đã đồng bộ "${payload.title || 'Hồ sơ quét'}" (${payload.pages.length} trang) từ Điện thoại sang Máy tính.`);
             showToast(`Đã nhận ${payload.pages.length} trang từ Điện thoại!`);
         } catch (err) {
@@ -4024,7 +4113,7 @@
             return;
         }
         const json = VaultSync.exportCloudPackageJson(payload);
-        const cleanBase = PdfToolbox.formatCleanFilename(payload.title, 'json', 'Goi dong bo ScanRinPro')
+        const cleanBase = PdfToolbox.formatCleanFilename(payload.title, 'json', 'Goi dong bo ScannerRin')
             .replace(/\.json$/i, '.scanrin.json');
         const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
         downloadBlobCleanName(blob, cleanBase);
@@ -4041,7 +4130,9 @@
             const doc = VaultSync.parseCloudPackageJson(rawText);
             await restoreProjectFromSyncPayload(doc);
             await VaultSync.saveDocumentToVault(doc);
+            await renderDocsHubGrid();
             closeVaultSyncModal();
+            switchMainNav('studio');
             showToast(`Đã khôi phục hồ sơ "${doc.title || 'Đám mây'}" (${doc.pages.length} trang)!`);
         } catch (err) {
             showToast('Lỗi đọc gói Đám mây: ' + err.message);
@@ -4049,11 +4140,17 @@
     }
 
     /* =========================================================================
-       11C. v4.0 MOBILE APP DOWNLOAD CENTER, INSTALL BANNER & HARDWARE BACK KEY
+       11C. v5.0 MOBILE APP DOWNLOAD CENTER, INSTALL BANNER & HARDWARE BACK KEY
        ========================================================================= */
 
     function closeTopActiveOverlay() {
+        const lockEl = document.getElementById('appLockOverlay');
+        if (lockEl && !lockEl.classList.contains('hidden')) {
+            return true;
+        }
         const modalClosePairs = [
+            ['annotateModal', closeAnnotateModal],
+            ['settingsModal', closeSettingsModal],
             ['cropModal', closeCropModal],
             ['cameraModal', closeCameraModal],
             ['eraserModal', closeEraserModal],
@@ -4159,8 +4256,8 @@
             MobileNative.triggerHapticFeedback('light');
             MobileNative.triggerAndroidApkDownload();
         }
-        setStatus('Đang tải bộ cài đặt ứng dụng Android (ScanRinPro.apk)...');
-        showToast('Đang tải ScanRinPro.apk — Mở tệp vừa tải để cài đặt!');
+        setStatus('Đang tải bộ cài đặt ứng dụng Android (ScannerRin.apk)...');
+        showToast('Đang tải ScannerRin.apk — Mở tệp vừa tải để cài đặt!');
     }
 
     async function installOneTapMobileApp() {
@@ -4168,7 +4265,7 @@
             const accepted = await MobileNative.triggerOneTapPwaInstall();
             if (accepted) {
                 closeDownloadAppModal();
-                showToast('Đã cài đặt ứng dụng ScanRinPro ra Màn hình chính!');
+                showToast('Đã cài đặt ứng dụng ScannerRin ra Màn hình chính!');
                 return;
             }
             const info = MobileNative.getMobilePlatformInfo();
@@ -4201,6 +4298,15 @@
     const _localDefaultReleaseDate = '2026-12-20';
     const _localVersionHistory = [
         {
+            version: '5.0.0',
+            releasedAt: '2026-12-20',
+            items: [
+                'Đổi tên thương hiệu thành ScannerRin kèm biểu tượng 3D Liquid Glass mới và giao diện Kính Đêm Sâu khúc xạ quang học mượt mà.',
+                'Bổ sung Trung tâm Hành động 3 ngăn (Quét, Biên tập, Chia sẻ) mở khóa 100% tính năng: Hộ chiếu, +10 trang, Tô sáng, Làm mờ, Ẩn chi tiết, Chèn văn bản và nén PDF 3 mức chuẩn RinPDF.',
+                'Tích hợp Cài đặt bảo mật Khóa Ứng dụng mã hóa SHA-256, Xác thực sinh trắc học (Face ID / Vân tay) và Thùng rác thông minh khôi phục 30 ngày.'
+            ]
+        },
+        {
             version: '4.2.0',
             releasedAt: '2026-12-20',
             items: [
@@ -4215,7 +4321,7 @@
             items: [
                 'Mở rộng giao diện Camera Quét AI lên Full màn hình 100% kèm khung dẫn hướng 4 góc trực quan.',
                 'Nâng cấp thuật toán bắt 4 góc tài liệu chống bắt nhầm nền sàn và lọc mượt chống rung tay.',
-                'Chuẩn hóa tên ứng dụng hiển thị thuần túy ScanRinPro và gom Bản quyền vào mục Thông tin phần mềm.'
+                'Chuẩn hóa tên ứng dụng hiển thị thuần túy bên ngoài và gom Bản quyền vào mục Thông tin phần mềm.'
             ]
         },
         {
@@ -4354,10 +4460,10 @@
                 msgEl.textContent = res?.error || 'Thiết bị đang ngoại tuyến. Mọi tính năng quét, ghép PDF và nhận diện CCCD vẫn hoạt động Offline 100%.';
                 msgEl.style.borderColor = 'var(--lg-border-outer)';
             } else if (hasUpd) {
-                msgEl.textContent = `🎉 Đã có bản cập nhật mới ScanRinPro (${latestVer})! Bấm nút bên dưới để nâng cấp trực tiếp trong 2 giây (giữ nguyên 100% tài liệu trong Kho hồ sơ).`;
+                msgEl.textContent = `🎉 Đã có bản cập nhật mới ScannerRin (${latestVer})! Bấm nút bên dưới để nâng cấp trực tiếp trong 2 giây (giữ nguyên 100% tài liệu trong Kho hồ sơ).`;
                 msgEl.style.borderColor = 'rgba(16, 185, 129, 0.55)';
             } else {
-                msgEl.textContent = `✓ Phần mềm ScanRinPro (Phiên bản ${APP_VERSION}) đang ở phiên bản mới nhất.`;
+                msgEl.textContent = `✓ Phần mềm ScannerRin (Phiên bản ${APP_VERSION}) đang ở phiên bản mới nhất.`;
                 msgEl.style.borderColor = 'var(--lg-border-outer)';
             }
         }
@@ -4456,7 +4562,7 @@
         }
     }
 
-    async function simulateGithubUpdatePreview(mockVer = '4.3.0') {
+    async function simulateGithubUpdatePreview(mockVer = '5.1.0') {
         if (!window.AutoUpdater) return null;
         _githubBannerDismissed = false;
         const res = await AutoUpdater.checkForGithubUpdate(APP_VERSION, {
@@ -4489,8 +4595,8 @@
         if (window.AutoUpdater) {
             AutoUpdater.triggerApkInPlaceUpgrade(target);
         }
-        setStatus('Đang tải gói cài đặt ScanRinPro.apk mới nhất để cài đè giữ nguyên dữ liệu...');
-        showToast('Đang tải ScanRinPro.apk bản mới — Mở tệp vừa tải để cài đè nâng cấp!');
+        setStatus('Đang tải gói cài đặt ScannerRin.apk mới nhất để cài đè giữ nguyên dữ liệu...');
+        showToast('Đang tải ScannerRin.apk bản mới — Mở tệp vừa tải để cài đè nâng cấp!');
     }
 
     async function forceRefreshCurrentAppCache() {
@@ -4499,6 +4605,1021 @@
             await AutoUpdater.applyInAppWebOrOtaUpdate({ version: APP_VERSION });
         } else {
             window.location.reload();
+        }
+    }
+
+    /* =========================================================================
+       11E. SCANNERRIN v5.0 — 3-PILLAR HUB, ACTION CENTER, MULTI-MODE CAMERA,
+            ANNOTATION STUDIO, SETTINGS & PASSCODE / BIOMETRIC LOCK
+       ========================================================================= */
+
+    function switchMainNav(nav) {
+        const targetNav = (nav === 'studio' || nav === 'actions') ? nav : 'docs';
+        appState.mainNav = targetNav;
+
+        const mapViews = [
+            ['viewDocsHub', 'btnNavDocs', 'docs'],
+            ['viewStudioWorkspace', 'btnNavStudio', 'studio'],
+            ['viewActionsHub', 'btnNavActions', 'actions']
+        ];
+        for (const [viewId, btnId, key] of mapViews) {
+            const active = key === targetNav;
+            document.getElementById(viewId)?.classList.toggle('hidden', !active);
+            const btn = document.getElementById(btnId);
+            if (btn) {
+                btn.classList.toggle('active', active);
+                btn.setAttribute('aria-selected', String(active));
+            }
+        }
+
+        document.getElementById('dockWingDocs')?.classList.toggle('active', targetNav === 'docs');
+        document.getElementById('dockWingActions')?.classList.toggle('active', targetNav === 'actions');
+        toggleMobileInspectorSheet(false);
+
+        if (targetNav === 'docs') {
+            syncDocsActiveSessionBanner();
+            renderDocsHubGrid();
+        }
+    }
+
+    function syncDocsActiveSessionBanner() {
+        const banner = document.getElementById('docsActiveSessionBanner');
+        const txt = document.getElementById('docsActiveSessionText');
+        if (!banner || !txt) return;
+
+        const a4Count = appState.multiPages.length;
+        const hasDual = Boolean(appState.front.processedCanvas || appState.back.processedCanvas);
+
+        if (a4Count > 0) {
+            const cleanName = document.getElementById('mpCleanNamePreview')?.textContent || 'Hồ sơ A4 đang mở';
+            txt.textContent = `Phiên đang mở: ${cleanName} (${a4Count} trang)`;
+            banner.classList.remove('hidden');
+        } else if (hasDual) {
+            const sides = (appState.front.processedCanvas ? 1 : 0) + (appState.back.processedCanvas ? 1 : 0);
+            txt.textContent = `Phiên ghép giấy tờ 2 mặt / CCCD đang mở (${sides}/2 mặt)`;
+            banner.classList.remove('hidden');
+        } else {
+            banner.classList.add('hidden');
+        }
+    }
+
+    function selectDocsHubFolder(folderId) {
+        appState.docsHubFolder = folderId || 'all';
+        renderDocsHubGrid();
+    }
+
+    async function renderDocsHubGrid() {
+        if (!window.VaultSync) return;
+        const chipsEl = document.getElementById('docsHubFolderChips');
+        const wrapEl = document.getElementById('docsHubSavedWrap');
+        const countEl = document.getElementById('docsHubSavedCount');
+        const listEl = document.getElementById('docsHubListContainer');
+        const query = document.getElementById('docsHubSearchInput')?.value || '';
+
+        if (chipsEl) {
+            chipsEl.innerHTML = VaultSync.FOLDERS.map(f => `
+                <button type="button" class="btn btn-sm ${appState.docsHubFolder === f.id ? 'btn-primary' : ''}" onclick="selectDocsHubFolder('${f.id}')">
+                    ${escapeHtml(f.label)}
+                </button>
+            `).join('');
+        }
+        if (!listEl || !wrapEl) return;
+
+        const docs = await VaultSync.listVaultDocuments(appState.docsHubFolder || 'all', query);
+        if (countEl) countEl.textContent = String(docs.length);
+
+        if (!docs.length && !query.trim() && (appState.docsHubFolder || 'all') === 'all') {
+            wrapEl.classList.add('hidden');
+            listEl.innerHTML = '';
+            return;
+        }
+
+        wrapEl.classList.remove('hidden');
+        if (!docs.length) {
+            listEl.innerHTML = `
+                <div style="grid-column:1/-1; text-align:center; padding:22px 14px; color:var(--text-muted); font-size:13px; background:var(--lg-fill-well); border-radius:16px; border:1px dashed var(--lg-border);">
+                    Không tìm thấy tài liệu nào khớp từ khóa tìm kiếm.
+                </div>
+            `;
+            return;
+        }
+
+        listEl.innerHTML = docs.map(d => {
+            const folderObj = VaultSync.FOLDERS.find(f => f.id === d.folder);
+            const dateStr = new Date(d.updatedAt || Date.now()).toLocaleDateString('vi-VN');
+            return `
+                <div class="sr-doc-card">
+                    ${d.thumbDataUrl ? `<img class="sr-doc-thumb" src="${d.thumbDataUrl}" alt="">` : '<div class="sr-doc-thumb"></div>'}
+                    <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:4px;">
+                        <strong style="font-size:13.8px; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(d.title)}">${escapeHtml(d.title)}</strong>
+                        <span style="font-size:11.5px; color:var(--text-muted);">${d.pageCount} trang • ${escapeHtml(folderObj?.label || d.folder)} • ${dateStr}</span>
+                        <div style="display:flex; gap:6px; margin-top:4px;">
+                            <button type="button" class="btn btn-sm btn-primary" onclick="openDocumentFromVault('${d.docId}')">Mở &amp; Biên tập</button>
+                            <button type="button" class="btn btn-sm btn-danger-soft" onclick="deleteDocumentFromVault('${d.docId}')">Xóa</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function onDocsHubPrimaryScan() {
+        detectDeviceProfile();
+        if (appState.device.effectiveLayout === 'mobile') {
+            selectCameraPresetMode('doc', false);
+            triggerSmartCamera('a4');
+        } else {
+            switchAppMode('a4');
+            switchMainNav('studio');
+        }
+    }
+
+    function onDocsHubImportFiles() {
+        document.getElementById('a4FilesInput')?.click();
+    }
+
+    function switchActionsHubTab(tab) {
+        const t = (tab === 'edit' || tab === 'share') ? tab : 'scan';
+        appState.actionsTab = t;
+        document.getElementById('btnActTabScan')?.classList.toggle('active', t === 'scan');
+        document.getElementById('btnActTabEdit')?.classList.toggle('active', t === 'edit');
+        document.getElementById('btnActTabShare')?.classList.toggle('active', t === 'share');
+        document.getElementById('actionsPaneScan')?.classList.toggle('hidden', t !== 'scan');
+        document.getElementById('actionsPaneEdit')?.classList.toggle('hidden', t !== 'edit');
+        document.getElementById('actionsPaneShare')?.classList.toggle('hidden', t !== 'share');
+    }
+
+    function hasAnyWorkingDocument() {
+        return appState.multiPages.length > 0 ||
+            Boolean(appState.front.processedCanvas || appState.back.processedCanvas);
+    }
+
+    function consumePendingPostImportAction() {
+        const act = appState.pendingPostImportAction;
+        if (!act) return;
+        appState.pendingPostImportAction = null;
+        setTimeout(() => runActionHubItem(act), 110);
+    }
+
+    function runActionHubItem(actionKey) {
+        detectDeviceProfile();
+        const isMobile = appState.device.effectiveLayout === 'mobile';
+
+        // 1. SCAN TAB ITEMS
+        if (actionKey === 'scan_doc') {
+            switchAppMode('a4');
+            if (isMobile) {
+                openCameraModal('a4', 'doc');
+            } else {
+                switchMainNav('studio');
+                document.getElementById('a4FilesInput')?.click();
+            }
+            return;
+        }
+        if (actionKey === 'scan_id') {
+            onPresetChange('cccd_exact');
+            document.getElementById('cfgPreset').value = 'cccd_exact';
+            switchAppMode('dual');
+            if (isMobile) {
+                openCameraModal('front', 'id_card');
+            } else {
+                switchMainNav('studio');
+                document.getElementById('quickBatchInput')?.click();
+            }
+            return;
+        }
+        if (actionKey === 'scan_passport') {
+            onPresetChange('passport');
+            document.getElementById('cfgPreset').value = 'passport';
+            switchAppMode('dual');
+            if (isMobile) {
+                openCameraModal('front', 'passport');
+            } else {
+                switchMainNav('studio');
+                document.getElementById('fileInput_front')?.click();
+            }
+            return;
+        }
+        if (actionKey === 'scan_batch10') {
+            switchAppMode('a4');
+            if (isMobile) {
+                openCameraModal('a4', 'batch10');
+            } else {
+                switchMainNav('studio');
+                document.getElementById('a4FilesInput')?.click();
+            }
+            return;
+        }
+        if (actionKey === 'scan_ocr') {
+            switchAppMode('a4');
+            if (isMobile) {
+                appState.pendingPostImportAction = 'edit_ocr';
+                openCameraModal('a4', 'ocr');
+            } else if (hasAnyWorkingDocument()) {
+                switchMainNav('studio');
+                openOcrModal();
+            } else {
+                appState.pendingPostImportAction = 'edit_ocr';
+                document.getElementById('a4FilesInput')?.click();
+            }
+            return;
+        }
+
+        // For EDIT & SHARE items: ensure at least 1 page/card is loaded; if not, prompt file import & auto-chain!
+        if (!hasAnyWorkingDocument()) {
+            appState.pendingPostImportAction = actionKey;
+            showToast('Hãy chọn tệp hoặc ảnh tài liệu để thực hiện tính năng này!');
+            document.getElementById('a4FilesInput')?.click();
+            return;
+        }
+
+        switchMainNav('studio');
+
+        // 2. EDIT TAB ITEMS
+        switch (actionKey) {
+            case 'edit_ocr':
+                openOcrModal();
+                break;
+            case 'edit_color':
+                if (appState.mode === 'a4' && appState.multiPages.length) {
+                    document.getElementById('omniFixDrawer')?.classList.remove('hidden');
+                    document.getElementById('a4PageBgMode')?.focus();
+                    showToast('Chọn chế độ lọc màu hoặc bật làm sạch AI OmniFix!');
+                } else {
+                    document.getElementById('bgMode_front')?.focus();
+                }
+                break;
+            case 'edit_rotate':
+                if (appState.mode === 'a4' && appState.multiPages.length) {
+                    rotateSelectedA4(90);
+                    showToast('Đã xoay trang +90° (có thể bấm Căn Chữ để chỉnh nghiêng 0.05°)!');
+                } else {
+                    const s = appState.front.rawCanvas ? 'front' : 'back';
+                    rotateCard90(s, 90);
+                }
+                break;
+            case 'edit_crop':
+                if (appState.mode === 'a4' && appState.multiPages.length) {
+                    openSelectedA4CropModal();
+                } else {
+                    const s = appState.front.rawCanvas ? 'front' : 'back';
+                    openCropModal(s);
+                }
+                break;
+            case 'edit_sign':
+                openSignatureModal();
+                break;
+            case 'edit_highlight':
+                openAnnotateModal('highlight');
+                break;
+            case 'edit_blur':
+                openAnnotateModal('blur');
+                break;
+            case 'edit_hide':
+                openAnnotateModal('hide');
+                break;
+            case 'edit_text':
+                openAnnotateModal('text');
+                break;
+
+            // 3. SHARE TAB ITEMS
+            case 'share_no_watermark':
+                clearWatermarkAndNotify();
+                break;
+            case 'share_pdf':
+                if (appState.mode === 'dual' && !appState.multiPages.length) {
+                    exportDualModePDF();
+                } else {
+                    exportMultiModePDF();
+                }
+                break;
+            case 'share_jpg':
+                exportCurrentToImages('jpeg');
+                break;
+            case 'share_office':
+                exportCurrentToWord();
+                break;
+            case 'share_password':
+                if (appState.device.effectiveLayout === 'mobile' && appState.mode === 'a4') {
+                    toggleMobileInspectorSheet(true);
+                }
+                setTimeout(() => {
+                    const pwdEl = document.getElementById(appState.mode === 'dual' && !appState.multiPages.length ? 'dualPdfPassword' : 'mpPdfPassword');
+                    pwdEl?.focus();
+                    showToast('Nhập mật khẩu khóa PDF 128-bit rồi bấm Xuất File PDF!');
+                }, 120);
+                break;
+            case 'share_print':
+                if (appState.mode === 'dual' && !appState.multiPages.length) {
+                    printDualModeA4();
+                } else {
+                    printMultiModeA4();
+                }
+                break;
+            case 'share_email':
+                shareDocumentViaEmailOrSystem();
+                break;
+            default:
+                break;
+        }
+    }
+
+    function clearWatermarkAndNotify() {
+        const wm = document.getElementById('mpWatermarkText');
+        if (wm) wm.value = '';
+        showToast('✓ Đã xóa sạch hình mờ — Đang xuất bản PDF tinh khôi 100%!');
+        if (appState.mode === 'dual' && !appState.multiPages.length) {
+            exportDualModePDF();
+        } else {
+            exportMultiModePDF();
+        }
+    }
+
+    async function shareDocumentViaEmailOrSystem() {
+        if (appState.mode === 'dual' && !appState.multiPages.length) {
+            shareDualModePDF();
+            return;
+        }
+        if (!appState.multiPages.length) {
+            showToast('Hãy thêm ít nhất 1 trang tài liệu trước khi gửi E-mail!');
+            return;
+        }
+        const cleanFilename = VisionAI.formatCleanPdfFilename(
+            document.getElementById('mpPdfFilename')?.value || 'Tai lieu scan A4',
+            'Tai lieu scan A4'
+        );
+        if (appState.device.supportsWebShareFiles || (window.MobileNative && MobileNative.isNativeCapacitor())) {
+            shareMultiModePDF();
+            return;
+        }
+        exportMultiModePDF();
+        const subj = encodeURIComponent(`Tài liệu ScannerRin: ${cleanFilename.replace(/\.pdf$/i, '')}`);
+        const body = encodeURIComponent(`Xin gửi đính kèm tệp tài liệu "${cleanFilename}" vừa quét và xử lý bằng ứng dụng ScannerRin.`);
+        setTimeout(() => {
+            window.location.href = `mailto:?subject=${subj}&body=${body}`;
+        }, 450);
+    }
+
+    /* --- Multi-Mode Camera Preset, Auto/Manual, 3x3 Grid & 1/2-Sided ID Controllers --- */
+
+    function selectCameraPresetMode(modeKey, updateHud = true) {
+        const valid = ['passport', 'doc', 'id_card', 'batch10', 'ocr'];
+        const m = valid.includes(modeKey) ? modeKey : 'doc';
+        appState.cameraPresetMode = m;
+        appState.cameraIdStep = 1;
+
+        for (const k of valid) {
+            document.getElementById('camMode_' + k)?.classList.toggle('active', k === m);
+        }
+
+        const guideBox = document.getElementById('cameraGuideBox');
+        const idPill = document.getElementById('camIdSidePill');
+        const batchChk = document.getElementById('toggleBatchScan');
+
+        if (guideBox) {
+            guideBox.classList.toggle('is-id-card', m === 'id_card');
+            guideBox.classList.toggle('is-passport', m === 'passport');
+            guideBox.classList.toggle('guide-card', m === 'id_card' || m === 'passport');
+        }
+        if (idPill) {
+            idPill.classList.toggle('hidden', m !== 'id_card');
+        }
+        if (batchChk) {
+            batchChk.checked = (m === 'batch10');
+        }
+
+        if (m === 'id_card') {
+            appState.cameraTarget = 'front';
+            onPresetChange('cccd_exact');
+            const sel = document.getElementById('cfgPreset');
+            if (sel) sel.value = 'cccd_exact';
+        } else if (m === 'passport') {
+            appState.cameraTarget = 'front';
+            onPresetChange('passport');
+            const sel = document.getElementById('cfgPreset');
+            if (sel) sel.value = 'passport';
+        } else {
+            appState.cameraTarget = 'a4';
+        }
+
+        if (updateHud) {
+            const hud = document.getElementById('cameraHudStatus');
+            if (hud) {
+                const msgMap = {
+                    passport: 'Đưa trang Hộ chiếu (125 × 88 mm) vào khung xanh dẫn hướng...',
+                    doc: 'Đang chờ tài liệu — Đưa 4 góc trang giấy A4 vào khung...',
+                    id_card: appState.cameraIdSides === 'both'
+                        ? 'Thẻ căn cước (2 mặt): Đưa Mặt 1 vào khung xanh chữ nhật...'
+                        : 'Thẻ căn cước (1 mặt): Đưa thẻ vào khung xanh chữ nhật...',
+                    batch10: 'Chế độ +10 trang: Chụp liên tục nhiều tờ & tự động ghép PDF...',
+                    ocr: 'Quét & Trích xuất văn bản OCR 41 ngôn ngữ — Giữ rõ nét chữ...'
+                };
+                hud.textContent = msgMap[m] || msgMap.doc;
+            }
+        }
+    }
+
+    function setCameraAutoMode(isAuto) {
+        appState.cameraAutoMode = Boolean(isAuto);
+        const autoChk = document.getElementById('toggleAutoShutter');
+        if (autoChk) autoChk.checked = appState.cameraAutoMode;
+        document.getElementById('btnCamAutoMode')?.classList.toggle('active', appState.cameraAutoMode);
+        document.getElementById('btnCamManualMode')?.classList.toggle('active', !appState.cameraAutoMode);
+        showToast(appState.cameraAutoMode ? 'Đã bật Tự động bắt 4 góc & tự chụp' : 'Đã chuyển sang Chụp thủ công');
+    }
+
+    function toggleCameraGridOverlay() {
+        appState.cameraGridOn = !appState.cameraGridOn;
+        document.getElementById('cameraGridLines')?.classList.toggle('hidden', !appState.cameraGridOn);
+        document.getElementById('btnCameraGrid')?.classList.toggle('torch-active', appState.cameraGridOn);
+    }
+
+    function setCameraIdSidesMode(sidesMode) {
+        appState.cameraIdSides = sidesMode === 'one' ? 'one' : 'both';
+        appState.cameraIdStep = 1;
+        document.getElementById('btnCamIdOneSide')?.classList.toggle('active', appState.cameraIdSides === 'one');
+        document.getElementById('btnCamIdBothSides')?.classList.toggle('active', appState.cameraIdSides === 'both');
+        const hud = document.getElementById('cameraHudStatus');
+        if (hud) {
+            hud.textContent = appState.cameraIdSides === 'both'
+                ? 'Thẻ căn cước (Cả hai mặt): Đưa Mặt 1 vào khung xanh...'
+                : 'Thẻ căn cước (Một mặt): Đưa thẻ vào khung xanh...';
+        }
+    }
+
+    function openGalleryFromCameraModal() {
+        const mode = appState.cameraPresetMode;
+        closeCameraModal();
+        if (mode === 'id_card') {
+            switchAppMode('dual');
+            switchMainNav('studio');
+            document.getElementById(appState.cameraIdSides === 'both' ? 'quickBatchInput' : 'fileInput_front')?.click();
+        } else if (mode === 'passport') {
+            switchAppMode('dual');
+            switchMainNav('studio');
+            document.getElementById('fileInput_front')?.click();
+        } else {
+            if (mode === 'ocr') appState.pendingPostImportAction = 'edit_ocr';
+            document.getElementById('a4FilesInput')?.click();
+        }
+    }
+
+    /* --- Interactive Annotation Studio (#annotateModal: Highlight, Blur, Hide, Text + 100%-400% Zoom) --- */
+
+    function getActiveEditableTarget() {
+        if (appState.mode === 'a4' && appState.multiPages.length) {
+            const page = getSelectedA4Page();
+            if (page && page.processedCanvas) {
+                return { kind: 'a4', page, canvas: page.processedCanvas };
+            }
+        }
+        const side = (appState.activeStage === 'back' && appState.back.processedCanvas)
+            ? 'back'
+            : (appState.front.processedCanvas ? 'front' : (appState.back.processedCanvas ? 'back' : null));
+        if (side) {
+            return { kind: 'dual', side, slot: appState[side], canvas: appState[side].processedCanvas };
+        }
+        if (appState.multiPages.length) {
+            const page = getSelectedA4Page();
+            if (page && page.processedCanvas) return { kind: 'a4', page, canvas: page.processedCanvas };
+        }
+        return null;
+    }
+
+    function openAnnotateModal(initialTool = 'highlight') {
+        const target = getActiveEditableTarget();
+        if (!target || !window.EditorSuite) {
+            showToast('Hãy mở hoặc quét ít nhất 1 trang tài liệu trước khi biên tập!');
+            return;
+        }
+        const workCanvas = document.getElementById('annotateWorkCanvas');
+        if (!workCanvas) return;
+
+        workCanvas.width = target.canvas.width;
+        workCanvas.height = target.canvas.height;
+        const ctx = workCanvas.getContext('2d');
+        ctx.drawImage(target.canvas, 0, 0);
+
+        appState.annotate.target = target;
+        appState.annotate.baseCanvas = cloneCanvas(target.canvas);
+        appState.annotate.undoStack = [];
+        appState.annotate.dragStart = null;
+        appState.annotate.zoomPct = 100;
+
+        const zSlider = document.getElementById('annotateZoomSlider');
+        const zVal = document.getElementById('annotateZoomVal');
+        if (zSlider) zSlider.value = '100';
+        if (zVal) zVal.textContent = '100%';
+        applyAnnotateCanvasZoomCss(100);
+
+        setAnnotateTool(initialTool);
+        document.getElementById('annotateModal')?.classList.remove('hidden');
+    }
+
+    function closeAnnotateModal() {
+        document.getElementById('annotateModal')?.classList.add('hidden');
+        appState.annotate.dragStart = null;
+    }
+
+    function setAnnotateTool(tool) {
+        const valid = ['highlight', 'blur', 'hide', 'text'];
+        const t = valid.includes(tool) ? tool : 'highlight';
+        appState.annotate.tool = t;
+
+        for (const k of valid) {
+            document.getElementById('btnAnnoTool_' + k)?.classList.toggle('active', k === t);
+        }
+        document.getElementById('annoOptsHighlight')?.classList.toggle('hidden', t !== 'highlight');
+        document.getElementById('annoOptsBlur')?.classList.toggle('hidden', t !== 'blur');
+        document.getElementById('annoOptsHide')?.classList.toggle('hidden', t !== 'hide');
+        document.getElementById('annoOptsText')?.classList.toggle('hidden', t !== 'text');
+    }
+
+    function setHighlightColor(colorKey) {
+        appState.annotate.highlightColor = colorKey || 'yellow';
+        ['yellow', 'emerald', 'cyan', 'rose'].forEach(k => {
+            document.getElementById('hlSwatch_' + k)?.classList.toggle('active', k === appState.annotate.highlightColor);
+        });
+    }
+
+    function applyAnnotateCanvasZoomCss(pct) {
+        const workCanvas = document.getElementById('annotateWorkCanvas');
+        if (!workCanvas) return;
+        const baseDisplayW = Math.min(720, Math.max(300, (window.innerWidth || 900) - 90));
+        const scaledW = Math.round((baseDisplayW * pct) / 100);
+        workCanvas.style.width = `${scaledW}px`;
+        workCanvas.style.height = 'auto';
+    }
+
+    function onAnnotateZoomChange(val) {
+        const pct = Math.max(100, Math.min(400, parseInt(val, 10) || 100));
+        appState.annotate.zoomPct = pct;
+        const zVal = document.getElementById('annotateZoomVal');
+        if (zVal) zVal.textContent = `${pct}%`;
+        applyAnnotateCanvasZoomCss(pct);
+    }
+
+    function pushAnnotateUndoSnapshot() {
+        const workCanvas = document.getElementById('annotateWorkCanvas');
+        if (!workCanvas) return;
+        if (appState.annotate.undoStack.length >= 15) {
+            appState.annotate.undoStack.shift();
+        }
+        appState.annotate.undoStack.push(cloneCanvas(workCanvas));
+    }
+
+    function undoAnnotateStep() {
+        const workCanvas = document.getElementById('annotateWorkCanvas');
+        if (!workCanvas || !appState.annotate.undoStack.length) {
+            showToast('Không còn bước nào để hoàn tác.');
+            return;
+        }
+        const prev = appState.annotate.undoStack.pop();
+        workCanvas.width = prev.width;
+        workCanvas.height = prev.height;
+        workCanvas.getContext('2d').drawImage(prev, 0, 0);
+        appState.annotate.baseCanvas = cloneCanvas(workCanvas);
+    }
+
+    function setupAnnotateCanvasEvents() {
+        const canvas = document.getElementById('annotateWorkCanvas');
+        if (!canvas) return;
+
+        const toCanvasPoint = (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const pt = e.touches && e.touches.length ? e.touches[0] : (e.changedTouches && e.changedTouches.length ? e.changedTouches[0] : e);
+            const sx = canvas.width / Math.max(1, rect.width);
+            const sy = canvas.height / Math.max(1, rect.height);
+            return {
+                x: Math.max(0, Math.min(canvas.width - 1, Math.round((pt.clientX - rect.left) * sx))),
+                y: Math.max(0, Math.min(canvas.height - 1, Math.round((pt.clientY - rect.top) * sy)))
+            };
+        };
+
+        const onDown = (e) => {
+            if (!window.EditorSuite) return;
+            if (e.cancelable) e.preventDefault();
+            const pt = toCanvasPoint(e);
+
+            if (appState.annotate.tool === 'text') {
+                const rawText = (document.getElementById('annoTextValue')?.value || '').trim();
+                if (!rawText) {
+                    document.getElementById('annoTextValue')?.focus();
+                    showToast('Hãy nhập nội dung văn bản ở ô phía trên rồi chạm vào vị trí cần chèn!');
+                    return;
+                }
+                pushAnnotateUndoSnapshot();
+                const scaleFactor = Math.max(1, canvas.width / 900);
+                const fontSize = Math.round((parseInt(document.getElementById('annoTextSize')?.value, 10) || 28) * scaleFactor);
+                const color = document.getElementById('annoTextColor')?.value || '#0f172a';
+                const bgStyle = document.getElementById('annoTextBg')?.value || 'none';
+                EditorSuite.renderTextAnnotationOnCanvas(canvas.getContext('2d'), {
+                    text: rawText,
+                    x: pt.x,
+                    y: pt.y,
+                    fontSize,
+                    color,
+                    bgStyle
+                });
+                appState.annotate.baseCanvas = cloneCanvas(canvas);
+                showToast('✓ Đã chèn văn bản vào trang!');
+                return;
+            }
+
+            appState.annotate.dragStart = pt;
+            appState.annotate.baseCanvas = cloneCanvas(canvas);
+        };
+
+        const onMove = (e) => {
+            if (!appState.annotate.dragStart || !appState.annotate.baseCanvas) return;
+            if (e.cancelable) e.preventDefault();
+            const cur = toCanvasPoint(e);
+            const s = appState.annotate.dragStart;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(appState.annotate.baseCanvas, 0, 0);
+
+            const rx = Math.min(s.x, cur.x);
+            const ry = Math.min(s.y, cur.y);
+            const rw = Math.abs(cur.x - s.x);
+            const rh = Math.abs(cur.y - s.y);
+
+            ctx.save();
+            const tool = appState.annotate.tool;
+            if (tool === 'highlight') {
+                const pal = EditorSuite.HIGHLIGHT_PALETTE[appState.annotate.highlightColor] || EditorSuite.HIGHLIGHT_PALETTE.yellow;
+                ctx.fillStyle = `rgba(${pal.r}, ${pal.g}, ${pal.b}, 0.35)`;
+                ctx.strokeStyle = pal.hex;
+            } else if (tool === 'blur') {
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+                ctx.strokeStyle = '#38bdf8';
+            } else {
+                ctx.fillStyle = 'rgba(251, 55, 136, 0.22)';
+                ctx.strokeStyle = '#fb3788';
+            }
+            ctx.lineWidth = Math.max(2, canvas.width / 420);
+            ctx.fillRect(rx, ry, rw, rh);
+            ctx.strokeRect(rx, ry, rw, rh);
+            ctx.restore();
+        };
+
+        const onUp = (e) => {
+            if (!appState.annotate.dragStart || !appState.annotate.baseCanvas || !window.EditorSuite) return;
+            const cur = toCanvasPoint(e);
+            const s = appState.annotate.dragStart;
+            appState.annotate.dragStart = null;
+
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(appState.annotate.baseCanvas, 0, 0);
+
+            if (Math.abs(cur.x - s.x) < 4 || Math.abs(cur.y - s.y) < 4) return;
+
+            pushAnnotateUndoSnapshot();
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const rect = { x0: s.x, y0: s.y, x1: cur.x, y1: cur.y };
+            const tool = appState.annotate.tool;
+
+            if (tool === 'highlight') {
+                EditorSuite.applyHighlightRectBuffer(imgData.data, canvas.width, canvas.height, rect, appState.annotate.highlightColor);
+            } else if (tool === 'blur') {
+                const blurMode = document.getElementById('annoBlurModeSelect')?.value || 'mosaic';
+                const strength = parseInt(document.getElementById('annoBlurStrength')?.value, 10) || 14;
+                EditorSuite.applyPrivacyBlurRectBuffer(imgData.data, canvas.width, canvas.height, rect, blurMode, strength);
+            } else if (tool === 'hide') {
+                const hideMode = document.getElementById('annoHideModeSelect')?.value || 'paper_auto';
+                EditorSuite.applyHideRedactRectBuffer(imgData.data, canvas.width, canvas.height, rect, hideMode);
+            }
+
+            ctx.putImageData(imgData, 0, 0);
+            appState.annotate.baseCanvas = cloneCanvas(canvas);
+        };
+
+        canvas.addEventListener('mousedown', onDown);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+        canvas.addEventListener('touchstart', onDown, { passive: false });
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('touchend', onUp);
+    }
+
+    function applyAnnotateModalResult() {
+        const workCanvas = document.getElementById('annotateWorkCanvas');
+        const target = appState.annotate.target;
+        if (!workCanvas || !target) return;
+
+        if (target.kind === 'a4' && target.page) {
+            target.page.processedCanvas = cloneCanvas(workCanvas);
+            target.page.warpedCanvas = cloneCanvas(workCanvas);
+            target.page.bgMode = 'original';
+            target.page.brightness = 0;
+            target.page.contrast = 0;
+            target.page.fineRotate = 0;
+            target.page.dataUrl = target.page.processedCanvas.toDataURL('image/jpeg', 0.96);
+            renderMultiPagesGrid();
+            syncActiveA4StageUI();
+        } else if (target.kind === 'dual' && target.slot) {
+            target.slot.processedCanvas = cloneCanvas(workCanvas);
+            target.slot.warpedCanvas = cloneCanvas(workCanvas);
+            target.slot.bgMode = 'original';
+            target.slot.brightness = 0;
+            target.slot.contrast = 0;
+            target.slot.fineRotate = 0;
+            target.slot.finalDataUrl = target.slot.processedCanvas.toDataURL('image/jpeg', 0.95);
+            const stageCanvas = document.getElementById('canvas_' + target.side);
+            if (stageCanvas) {
+                stageCanvas.width = target.slot.processedCanvas.width;
+                stageCanvas.height = target.slot.processedCanvas.height;
+                stageCanvas.getContext('2d').drawImage(target.slot.processedCanvas, 0, 0);
+            }
+            syncSlotControlsUI(target.side);
+            renderA4PreviewAndPrintDom();
+        }
+
+        closeAnnotateModal();
+        setStatus('Đã lưu các chỉnh sửa biên tập (Tô sáng / Làm mờ / Ẩn chi tiết / Văn bản) lên trang tài liệu.');
+        showToast('✓ Đã áp dụng biên tập lên trang!');
+    }
+
+    /* --- Settings Modal (#settingsModal), App Passcode Lock, Biometric & Smart Trash --- */
+
+    const APP_LOCK_STORAGE_KEY = 'scannerrin_applock_v5';
+
+    function getAppLockConfig() {
+        try {
+            const raw = localStorage.getItem(APP_LOCK_STORAGE_KEY);
+            if (!raw) return { enabled: false, salt: '', hash: '', biometricEnabled: false, credentialId: '' };
+            const parsed = JSON.parse(raw);
+            return {
+                enabled: Boolean(parsed.enabled && parsed.salt && parsed.hash),
+                salt: String(parsed.salt || ''),
+                hash: String(parsed.hash || ''),
+                biometricEnabled: Boolean(parsed.biometricEnabled && parsed.credentialId),
+                credentialId: String(parsed.credentialId || '')
+            };
+        } catch (_) {
+            return { enabled: false, salt: '', hash: '', biometricEnabled: false, credentialId: '' };
+        }
+    }
+
+    function saveAppLockConfig(cfg) {
+        try {
+            localStorage.setItem(APP_LOCK_STORAGE_KEY, JSON.stringify(cfg));
+        } catch (_) {}
+    }
+
+    async function openSettingsModal(expandTrash = false) {
+        document.getElementById('settingsModal')?.classList.remove('hidden');
+        if (expandTrash) {
+            document.getElementById('smartTrashListBox')?.classList.remove('hidden');
+        }
+        await syncSettingsModalUI();
+    }
+
+    function closeSettingsModal() {
+        document.getElementById('settingsModal')?.classList.add('hidden');
+        document.getElementById('appPasscodeSetupBox')?.classList.add('hidden');
+    }
+
+    async function syncSettingsModalUI() {
+        const cfg = getAppLockConfig();
+        const chkLock = document.getElementById('chkAppPasscodeLock');
+        const btnLockNow = document.getElementById('btnLockAppNow');
+        const chkBio = document.getElementById('chkBiometricLock');
+        const themeLbl = document.getElementById('settingsThemeLabel');
+
+        if (chkLock) chkLock.checked = cfg.enabled;
+        if (btnLockNow) btnLockNow.classList.toggle('hidden', !cfg.enabled);
+        if (chkBio) chkBio.checked = cfg.biometricEnabled;
+        if (themeLbl) {
+            themeLbl.textContent = appState.theme === 'dark'
+                ? 'Đang dùng: Kính Đêm Sâu (Prismatic Obsidian)'
+                : 'Đang dùng: Kính Pha Lê Sáng (Crystal Daylight)';
+        }
+
+        if (window.EditorSuite) {
+            const bioSub = document.getElementById('biometricSupportSubtext');
+            const avail = await EditorSuite.isPlatformBiometricAvailable();
+            if (bioSub) {
+                bioSub.textContent = avail
+                    ? 'Thiết bị hỗ trợ Face ID / Touch ID / Vân tay phần cứng trực tiếp'
+                    : 'Mở khóa bằng Face ID / Vân tay (yêu cầu bật Khóa Ứng dụng trước)';
+            }
+        }
+
+        if (window.VaultSync && typeof VaultSync.getVaultStorageStats === 'function') {
+            const stats = await VaultSync.getVaultStorageStats();
+            const sizeStr = window.PdfToolbox && PdfToolbox.formatFileSizeAuto
+                ? PdfToolbox.formatFileSizeAuto(stats.approxBytes)
+                : `${Math.round(stats.approxBytes / 1024)} KB`;
+            const statsEl = document.getElementById('storageStatsText');
+            const trashBadge = document.getElementById('trashCountBadge');
+            if (statsEl) {
+                statsEl.textContent = `${stats.activeCount} hồ sơ đang lưu (${stats.totalPages} trang) • Dung lượng: ${sizeStr}`;
+            }
+            if (trashBadge) {
+                trashBadge.textContent = `${stats.trashCount} mục`;
+            }
+            await renderSmartTrashListUI();
+        }
+    }
+
+    async function renderSmartTrashListUI() {
+        const container = document.getElementById('smartTrashItemsContainer');
+        if (!container || !window.VaultSync || typeof VaultSync.listTrashDocuments !== 'function') return;
+
+        const items = await VaultSync.listTrashDocuments();
+        if (!items.length) {
+            container.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:10px;">Thùng rác đang trống.</div>`;
+            return;
+        }
+        container.innerHTML = items.map(item => `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:10px; background:var(--lg-fill); border:1px solid var(--lg-border-outer);">
+                <div style="min-width:0;">
+                    <strong style="font-size:12.5px; color:var(--text-primary); display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.title)}</strong>
+                    <span style="font-size:11px; color:var(--text-muted);">${item.pageCount} trang • Còn ${item.daysRemaining} ngày</span>
+                </div>
+                <button type="button" class="btn btn-sm btn-emerald" onclick="restoreTrashDocUI('${item.docId}')">Khôi phục</button>
+            </div>
+        `).join('');
+    }
+
+    function toggleSmartTrashSection() {
+        const box = document.getElementById('smartTrashListBox');
+        if (!box) return;
+        box.classList.toggle('hidden');
+        if (!box.classList.contains('hidden')) {
+            renderSmartTrashListUI();
+        }
+    }
+
+    async function restoreTrashDocUI(docId) {
+        if (!window.VaultSync || typeof VaultSync.restoreDocumentFromTrash !== 'function') return;
+        await VaultSync.restoreDocumentFromTrash(docId);
+        await renderDocsHubGrid();
+        await refreshVaultListUI();
+        await syncSettingsModalUI();
+        showToast('✓ Đã khôi phục hồ sơ từ Thùng rác thông minh!');
+    }
+
+    async function emptySmartTrashUI() {
+        if (!window.VaultSync || typeof VaultSync.emptySmartTrash !== 'function') return;
+        const removed = await VaultSync.emptySmartTrash();
+        await syncSettingsModalUI();
+        showToast(removed > 0 ? `Đã dọn vĩnh viễn ${removed} hồ sơ trong Thùng rác.` : 'Thùng rác đã sạch.');
+    }
+
+    async function clearAllMyDataUI() {
+        if (!window.VaultSync || typeof VaultSync.clearAllVaultData !== 'function') return;
+        await VaultSync.clearAllVaultData();
+        clearAllMultiPages();
+        await renderDocsHubGrid();
+        await refreshVaultListUI();
+        await syncSettingsModalUI();
+        showToast('Đã xóa sạch toàn bộ dữ liệu hồ sơ lưu trên thiết bị.');
+    }
+
+    function onToggleAppLockSwitch(checked) {
+        const cfg = getAppLockConfig();
+        const setupBox = document.getElementById('appPasscodeSetupBox');
+        if (checked) {
+            setupBox?.classList.remove('hidden');
+            document.getElementById('appNewPasscodeInput')?.focus();
+        } else {
+            cfg.enabled = false;
+            cfg.biometricEnabled = false;
+            saveAppLockConfig(cfg);
+            setupBox?.classList.add('hidden');
+            syncSettingsModalUI();
+            showToast('Đã tắt Khóa Ứng dụng.');
+        }
+    }
+
+    function saveAppPasscodeNow() {
+        if (!window.EditorSuite) return;
+        const inp = document.getElementById('appNewPasscodeInput');
+        const val = (inp?.value || '').trim();
+        try {
+            const rec = EditorSuite.createPasscodeRecord(val);
+            const prev = getAppLockConfig();
+            saveAppLockConfig({
+                ...prev,
+                enabled: true,
+                salt: rec.salt,
+                hash: rec.hash
+            });
+            if (inp) inp.value = '';
+            document.getElementById('appPasscodeSetupBox')?.classList.add('hidden');
+            syncSettingsModalUI();
+            showToast('🔒 Đã thiết lập mã Khóa Ứng dụng thành công!');
+        } catch (err) {
+            showToast(err.message);
+        }
+    }
+
+    function lockAppNow(silent = false) {
+        const cfg = getAppLockConfig();
+        if (!cfg.enabled) return;
+        closeSettingsModal();
+        const overlay = document.getElementById('appLockOverlay');
+        const pinInp = document.getElementById('appLockPinInput');
+        const errMsg = document.getElementById('appLockErrorMsg');
+        const bioBtn = document.getElementById('btnUnlockBiometric');
+        if (pinInp) pinInp.value = '';
+        errMsg?.classList.add('hidden');
+        if (bioBtn) bioBtn.classList.toggle('hidden', !cfg.biometricEnabled);
+        overlay?.classList.remove('hidden');
+        if (!silent) showToast('🔒 Ứng dụng đã khóa bảo mật.');
+    }
+
+    function unlockAppWithPasscode() {
+        if (!window.EditorSuite) return;
+        const cfg = getAppLockConfig();
+        const pinInp = document.getElementById('appLockPinInput');
+        const errMsg = document.getElementById('appLockErrorMsg');
+        const entered = (pinInp?.value || '').trim();
+
+        if (EditorSuite.verifyPasscodeRecord(entered, cfg.salt, cfg.hash)) {
+            if (pinInp) pinInp.value = '';
+            errMsg?.classList.add('hidden');
+            document.getElementById('appLockOverlay')?.classList.add('hidden');
+            if (window.MobileNative) MobileNative.triggerHapticFeedback('success');
+            showToast('✓ Đã mở khóa ScannerRin!');
+        } else {
+            errMsg?.classList.remove('hidden');
+            if (window.MobileNative) MobileNative.triggerHapticFeedback('error');
+        }
+    }
+
+    async function onToggleBiometricSwitch(checked) {
+        if (!window.EditorSuite) return;
+        const cfg = getAppLockConfig();
+        const chk = document.getElementById('chkBiometricLock');
+
+        if (!checked) {
+            cfg.biometricEnabled = false;
+            saveAppLockConfig(cfg);
+            showToast('Đã tắt xác thực sinh trắc học.');
+            return;
+        }
+
+        if (!cfg.enabled) {
+            if (chk) chk.checked = false;
+            document.getElementById('chkAppPasscodeLock').checked = true;
+            document.getElementById('appPasscodeSetupBox')?.classList.remove('hidden');
+            showToast('Hãy đặt mã PIN Khóa Ứng dụng trước khi bật Face ID / Vân tay!');
+            return;
+        }
+
+        try {
+            const credId = await EditorSuite.registerPlatformBiometric();
+            cfg.biometricEnabled = true;
+            cfg.credentialId = credId;
+            saveAppLockConfig(cfg);
+            showToast('✓ Đã kích hoạt mở khóa bằng Face ID / Vân tay!');
+        } catch (err) {
+            if (chk) chk.checked = false;
+            showToast(err.message || 'Thiết bị hiện tại chưa hỗ trợ sinh trắc học trực tiếp.');
+        }
+    }
+
+    async function unlockAppWithBiometric() {
+        if (!window.EditorSuite) return;
+        const cfg = getAppLockConfig();
+        try {
+            const ok = await EditorSuite.verifyPlatformBiometric(cfg.credentialId);
+            if (ok) {
+                document.getElementById('appLockOverlay')?.classList.add('hidden');
+                showToast('✓ Đã xác thực sinh trắc học thành công!');
+            }
+        } catch (_) {
+            showToast('Không xác thực được sinh trắc học — Vui lòng nhập mã khóa.');
+        }
+    }
+
+    function togglePrivacyPolicyCard() {
+        document.getElementById('privacyTermsCard')?.classList.toggle('hidden');
+    }
+
+    async function shareScannerRinApp() {
+        const shareUrl = (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+            ? window.location.origin + window.location.pathname
+            : 'https://rinpt95.github.io';
+        if (navigator.share) {
+            try {
+                await navigator.share({
+                    title: 'ScannerRin — Quét A4 AI, Ghép CCCD 2 Mặt & PDF Offline',
+                    text: 'Ứng dụng ScannerRin quét tài liệu A4 rõ nét, ghép CCCD 2 mặt, tô sáng, làm mờ bảo mật & OCR 41 ngôn ngữ Offline 100%:',
+                    url: shareUrl
+                });
+                return;
+            } catch (_) {}
+        }
+        try {
+            await navigator.clipboard.writeText(shareUrl);
+            showToast(`Đã sao chép liên kết chia sẻ ScannerRin: ${shareUrl}`);
+        } catch (_) {
+            showToast(`Liên kết ứng dụng ScannerRin: ${shareUrl}`);
         }
     }
 
@@ -4522,12 +5643,16 @@
 
     window.addEventListener('DOMContentLoaded', () => {
         try {
-            const savedTheme = localStorage.getItem('scanrinpro_theme');
+            const savedTheme = localStorage.getItem('scannerrin_theme_v5');
             if (savedTheme === 'dark' || savedTheme === 'light') {
                 appState.theme = savedTheme;
-                document.documentElement.setAttribute('data-theme', savedTheme);
+            } else {
+                appState.theme = 'dark';
             }
-        } catch (_) {}
+            document.documentElement.setAttribute('data-theme', appState.theme);
+        } catch (_) {
+            document.documentElement.setAttribute('data-theme', 'dark');
+        }
 
         detectDeviceProfile();
         window.addEventListener('resize', () => {
@@ -4547,6 +5672,7 @@
         setupCropModalEvents();
         setupCompareSliderEvents();
         setupEraserCanvasEvents();
+        setupAnnotateCanvasEvents();
         setupSignaturePadEvents();
         initOcrAndTranslateSelects();
         renderUpdateChangelogItems(_localDefaultChangelog, _localDefaultReleaseDate);
@@ -4561,6 +5687,13 @@
         updateDynamicPrintPageStyle('portrait');
         renderMultiPagesGrid();
         renderA4PreviewAndPrintDom();
+        renderDocsHubGrid();
+        syncDocsActiveSessionBanner();
+
+        // Enforce App Passcode Lock on startup if user enabled it in Settings
+        if (getAppLockConfig().enabled) {
+            lockAppNow(true);
+        }
 
         let hasPreviewUpdateParam = false;
 
@@ -4599,6 +5732,7 @@
                 setTimeout(() => openDownloadAppModal(), 180);
             } else if (actionParam === 'dual_card') {
                 switchAppMode('dual');
+                switchMainNav('studio');
             } else if (actionParam === 'scan_a4' && appState.device.effectiveLayout === 'mobile') {
                 setTimeout(() => triggerSmartCamera('a4'), 250);
             }
@@ -4610,7 +5744,7 @@
             navigator.serviceWorker.register('./sw.js').catch(() => {});
         }
 
-        // Silent non-blocking GitHub update check 1.5s after startup
+        // Silent non-blocking update check 1.5s after startup
         if (!hasPreviewUpdateParam) {
             setTimeout(() => {
                 checkGithubUpdateNow(false).catch(() => {});
@@ -4746,7 +5880,7 @@
         installIosAppProfileNow,
         dismissMobileInstallBanner,
         closeTopActiveOverlay,
-        // v4.0 In-App GitHub Auto-Updater
+        // v4.0 In-App Auto-Updater
         openUpdateAppModal,
         closeUpdateAppModal,
         checkGithubUpdateNow,
@@ -4754,6 +5888,44 @@
         downloadUpdatedApkFromGithub,
         forceRefreshCurrentAppCache,
         dismissGithubUpdateBanner,
-        simulateGithubUpdatePreview
+        simulateGithubUpdatePreview,
+        // v5.0 ScannerRin 3-Pillar Hub, Actions Center, Multi-Mode Camera, Annotation & App Security
+        switchMainNav,
+        syncDocsActiveSessionBanner,
+        selectDocsHubFolder,
+        renderDocsHubGrid,
+        onDocsHubPrimaryScan,
+        onDocsHubImportFiles,
+        switchActionsHubTab,
+        runActionHubItem,
+        clearWatermarkAndNotify,
+        shareDocumentViaEmailOrSystem,
+        selectCameraPresetMode,
+        setCameraAutoMode,
+        toggleCameraGridOverlay,
+        setCameraIdSidesMode,
+        openGalleryFromCameraModal,
+        openAnnotateModal,
+        closeAnnotateModal,
+        setAnnotateTool,
+        setHighlightColor,
+        onAnnotateZoomChange,
+        undoAnnotateStep,
+        applyAnnotateModalResult,
+        openSettingsModal,
+        closeSettingsModal,
+        syncSettingsModalUI,
+        toggleSmartTrashSection,
+        restoreTrashDocUI,
+        emptySmartTrashUI,
+        clearAllMyDataUI,
+        onToggleAppLockSwitch,
+        saveAppPasscodeNow,
+        lockAppNow,
+        unlockAppWithPasscode,
+        onToggleBiometricSwitch,
+        unlockAppWithBiometric,
+        togglePrivacyPolicyCard,
+        shareScannerRinApp
     });
 })();

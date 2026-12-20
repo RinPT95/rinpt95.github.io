@@ -157,22 +157,30 @@
         return out;
     }
 
+    const RINPDF_COMPRESS_PRESETS = {
+        high_quality: { maxDpi: 300, jpegQuality: 0.94, reductionBand: '5–10%', label: 'Nét gốc (Giảm nhẹ 5–10%)' },
+        low:          { maxDpi: 280, jpegQuality: 0.90, reductionBand: '5–10%', label: 'Nén nhẹ chuẩn RinPDF (5–10%)' },
+        balanced:     { maxDpi: 220, jpegQuality: 0.80, reductionBand: '20–30%', label: 'Cân bằng chuẩn RinPDF (20–30%)' },
+        compact:      { maxDpi: 155, jpegQuality: 0.64, reductionBand: '40–60%', label: 'Nén cao gửi Mail/Zalo (40–60%)' }
+    };
+
+    function formatFileSizeAuto(bytes) {
+        const b = Math.max(0, Number(bytes) || 0);
+        if (b < 1024) return `${b} B`;
+        const kb = b / 1024;
+        if (kb < 1024) return `${kb.toFixed(1)} KB`;
+        return `${(kb / 1024).toFixed(2)} MB`;
+    }
+
     /**
      * Composites diagonal security watermark + placed electronic signatures onto a page canvas
      * at target export DPI, returning a ready JPEG DataURL.
      */
     function composePageForPdfExport(pageCanvas, pageIdx, totalSelected, options = {}) {
         const compression = options.compressionLevel || 'high_quality';
-        let targetDpi = Number(options.dpi) || 300;
-        let jpegQuality = 0.94;
-
-        if (compression === 'balanced') {
-            targetDpi = Math.min(targetDpi, 220);
-            jpegQuality = 0.82;
-        } else if (compression === 'compact') {
-            targetDpi = Math.min(targetDpi, 150);
-            jpegQuality = 0.66;
-        }
+        const preset = RINPDF_COMPRESS_PRESETS[compression] || RINPDF_COMPRESS_PRESETS.high_quality;
+        const targetDpi = Math.min(Number(options.dpi) || 300, preset.maxDpi);
+        const jpegQuality = preset.jpegQuality;
 
         const drawWmm = options.drawWmm || 198;
         const drawHmm = options.drawHmm || 285;
@@ -560,6 +568,8 @@ ${worksheets}
     }
 
     return {
+        RINPDF_COMPRESS_PRESETS,
+        formatFileSizeAuto,
         formatCleanFilename,
         parsePageRange,
         extractTransparentSignatureBuffer,

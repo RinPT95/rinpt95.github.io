@@ -23,13 +23,14 @@
     const PEERJS_CDN = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
 
     const FOLDERS = [
-        { id: 'all',       label: 'Tất cả hồ sơ' },
+        { id: 'all',       label: 'Tất cả tài liệu' },
         { id: 'contracts', label: 'Hợp đồng & Công văn' },
         { id: 'invoices',  label: 'Hóa đơn & Chứng từ' },
-        { id: 'study',     label: 'Học tập & Đề thi' },
-        { id: 'id_cards',  label: 'Giấy tờ & CCCD' }
+        { id: 'id_cards',  label: 'Thẻ căn cước & Hộ chiếu' },
+        { id: 'study',     label: 'Học tập & Đề thi' }
     ];
 
+    const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
     const _memVault = new Map();
     let _activeHostPeer = null;
 
@@ -56,28 +57,7 @@
         });
     }
 
-    async function saveDocumentToVault(record) {
-        const cleanTitle = String(record.title || 'Ho so scan A4')
-            .replace(/\.pdf$/i, '')
-            .replace(/_+/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim();
-
-        const docObj = {
-            docId: record.docId || ('doc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
-            title: cleanTitle || 'Ho so scan A4',
-            folder: record.folder && record.folder !== 'all' ? record.folder : 'contracts',
-            updatedAt: Date.now(),
-            pageCount: Array.isArray(record.pages) ? record.pages.length : 0,
-            thumbDataUrl: record.pages?.[0]?.dataUrl || '',
-            ocrSearchText: (record.pages || []).map(p => p.ocrText || '').join(' ').trim(),
-            pages: (record.pages || []).map(p => ({
-                name: String(p.name || 'Trang').replace(/_+/g, ' '),
-                dataUrl: p.dataUrl,
-                ocrText: p.ocrText || ''
-            }))
-        };
-
+    async function putRawVaultRecord(docObj) {
         _memVault.set(docObj.docId, docObj);
         const db = await openVaultDb();
         if (!db) return docObj;
@@ -95,12 +75,10 @@
         });
     }
 
-    async function listVaultDocuments(folderFilter = 'all', searchQuery = '') {
-        let docs = [];
+    async function getAllRawVaultRecords() {
         const db = await openVaultDb();
-
         if (db) {
-            docs = await new Promise((resolve) => {
+            return new Promise((resolve) => {
                 try {
                     const tx = db.transaction(STORE_NAME, 'readonly');
                     const req = tx.objectStore(STORE_NAME).getAll();
@@ -111,12 +89,41 @@
                     resolve(Array.from(_memVault.values()));
                 }
             });
-        } else {
-            docs = Array.from(_memVault.values());
         }
+        return Array.from(_memVault.values());
+    }
 
+    async function saveDocumentToVault(record) {
+        const cleanTitle = String(record.title || 'Tai lieu ScannerRin')
+            .replace(/\.pdf$/i, '')
+            .replace(/_+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+        const docObj = {
+            docId: record.docId || ('doc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+            title: cleanTitle || 'Tai lieu ScannerRin',
+            folder: record.folder && record.folder !== 'all' ? record.folder : 'contracts',
+            updatedAt: Date.now(),
+            deletedAt: null,
+            pageCount: Array.isArray(record.pages) ? record.pages.length : 0,
+            thumbDataUrl: record.pages?.[0]?.dataUrl || '',
+            ocrSearchText: (record.pages || []).map(p => p.ocrText || '').join(' ').trim(),
+            pages: (record.pages || []).map(p => ({
+                name: String(p.name || 'Trang').replace(/_+/g, ' '),
+                dataUrl: p.dataUrl,
+                ocrText: p.ocrText || ''
+            }))
+        };
+
+        return putRawVaultRecord(docObj);
+    }
+
+    async function listVaultDocuments(folderFilter = 'all', searchQuery = '') {
+        const docs = await getAllRawVaultRecords();
         const q = String(searchQuery || '').trim().toLowerCase();
         return docs
+            .filter(d => !d.deletedAt)
             .filter(d => (folderFilter === 'all' || !folderFilter ? true : d.folder === folderFilter))
             .filter(d => {
                 if (!q) return true;
@@ -144,6 +151,72 @@
                 resolve(null);
             }
         });
+    }
+
+    /**
+     * Soft-deletes a document into Smart Trash (Thùng rác thông minh — Đã xóa gần đây).
+     */
+    async function moveDocumentToTrash(docId) {
+        const doc = await getVaultDocument(docId);
+        if (!doc) return false;
+        doc.deletedAt = Date.now();
+        await putRawVaultRecord(doc);
+        return true;
+    }
+
+    async function restoreDocumentFromTrash(docId) {
+        const doc = await getVaultDocument(docId);
+        if (!doc) return false;
+        doc.deletedAt = null;
+        doc.updatedAt = Date.now();
+        await putRawVaultRecord(doc);
+        return true;
+    }
+
+    async function listTrashDocuments() {
+        const now = Date.now();
+        const docs = await getAllRawVaultRecords();
+        const activeTrash = [];
+        for (const d of docs) {
+            if (!d.deletedAt) continue;
+            const elapsed = Math.max(0, now - d.deletedAt);
+            if (elapsed > TRASH_RETENTION_MS) {
+                await deleteVaultDocument(d.docId);
+            } else {
+                const daysRemaining = Math.max(1, Math.ceil((TRASH_RETENTION_MS - elapsed) / (24 * 60 * 60 * 1000)));
+                activeTrash.push({ ...d, daysRemaining });
+            }
+        }
+        return activeTrash.sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0));
+    }
+
+    async function emptySmartTrash() {
+        const trashed = await listTrashDocuments();
+        for (const d of trashed) {
+            await deleteVaultDocument(d.docId);
+        }
+        return trashed.length;
+    }
+
+    async function clearAllVaultData() {
+        const all = await getAllRawVaultRecords();
+        for (const d of all) {
+            await deleteVaultDocument(d.docId);
+        }
+        _memVault.clear();
+        return all.length;
+    }
+
+    async function getVaultStorageStats() {
+        const all = await getAllRawVaultRecords();
+        let activeCount = 0, trashCount = 0, totalPages = 0, approxBytes = 0;
+        for (const d of all) {
+            if (d.deletedAt) trashCount++;
+            else activeCount++;
+            totalPages += Number(d.pageCount) || (d.pages ? d.pages.length : 0);
+            approxBytes += JSON.stringify(d).length;
+        }
+        return { activeCount, trashCount, totalPages, approxBytes };
     }
 
     async function deleteVaultDocument(docId) {
@@ -288,7 +361,8 @@
     function exportCloudPackageJson(payload) {
         return JSON.stringify({
             format: 'SCANRINPRO_CLOUD_V3',
-            version: '3.0.0',
+            app: 'ScannerRin',
+            version: '5.0.0',
             exportedAt: new Date().toISOString(),
             document: payload
         });
@@ -296,8 +370,9 @@
 
     function parseCloudPackageJson(rawJson) {
         const parsed = JSON.parse(rawJson);
-        if (!parsed || parsed.format !== 'SCANRINPRO_CLOUD_V3' || !parsed.document) {
-            throw new Error('Tệp đồng bộ đám mây không đúng định dạng ScanRinPro.');
+        const validFmt = parsed && (parsed.format === 'SCANRINPRO_CLOUD_V3' || parsed.format === 'SCANNERRIN_CLOUD_V5');
+        if (!validFmt || !parsed.document) {
+            throw new Error('Tệp đồng bộ đám mây không đúng định dạng ScannerRin.');
         }
         return parsed.document;
     }
@@ -308,6 +383,12 @@
         listVaultDocuments,
         getVaultDocument,
         deleteVaultDocument,
+        moveDocumentToTrash,
+        restoreDocumentFromTrash,
+        listTrashDocuments,
+        emptySmartTrash,
+        clearAllVaultData,
+        getVaultStorageStats,
         generateSyncRoomCode,
         startP2PSyncHost,
         stopP2PSyncHost,
