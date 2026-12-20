@@ -620,25 +620,137 @@
         return { mask: cleanMask, area: bestPixels.length, boundary };
     }
 
+    // Snap an initial quad's 4 edges directly onto the sharpest normal-aligned gradient peak
+    function snapQuadEdgesToGradientPeaks(seedQuad, features, sw, sh) {
+        if (!seedQuad || !isConvexQuad(seedQuad)) return seedQuad;
+        const { L, gradMag, gxArr, gyArr } = features;
+        const snappedLines = [];
+
+        for (let side = 0; side < 4; side++) {
+            const pA = seedQuad[side];
+            const pB = seedQuad[(side + 1) % 4];
+            const vx = pB.x - pA.x;
+            const vy = pB.y - pA.y;
+            const segLen = Math.hypot(vx, vy);
+            if (segLen < 14) return seedQuad;
+
+            const ux = vx / segLen;
+            const uy = vy / segLen;
+            // Clockwise quad in screen coords: inward normal is (-uy, ux)
+            const nx = -uy;
+            const ny = ux;
+
+            const peakPts = [];
+            const stations = 26;
+            const searchRadius = Math.min(6, Math.max(3, Math.round(segLen * 0.035)));
+
+            for (let k = 3; k < stations - 3; k++) {
+                const t = k / stations;
+                const bx = pA.x + vx * t;
+                const by = pA.y + vy * t;
+
+                let bestOff = 0;
+                let bestScore = 0;
+
+                for (let off = -searchRadius; off <= searchRadius; off++) {
+                    const px = Math.round(bx + nx * off);
+                    const py = Math.round(by + ny * off);
+                    if (px < 2 || px >= sw - 2 || py < 2 || py >= sh - 2) continue;
+                    const idx = py * sw + px;
+                    const gm = gradMag[idx];
+                    if (gm < 7.5) continue;
+
+                    const normalProj = Math.abs(gxArr[idx] * nx + gyArr[idx] * ny);
+                    const align = normalProj / (gm + 1e-4);
+                    if (align < 0.65) continue;
+
+                    // Prefer nearby peak + brighter interior paper transition
+                    const ix = Math.min(sw - 1, Math.max(0, Math.round(px + nx * 2.5)));
+                    const iy = Math.min(sh - 1, Math.max(0, Math.round(py + ny * 2.5)));
+                    const ox = Math.min(sw - 1, Math.max(0, Math.round(px - nx * 2.5)));
+                    const oy = Math.min(sh - 1, Math.max(0, Math.round(py - ny * 2.5)));
+                    const stepBonus = L[iy * sw + ix] >= L[oy * sw + ox] ? 1.15 : 0.9;
+                    const distWeight = 1 / (1 + Math.abs(off) * 0.18);
+                    const score = normalProj * stepBonus * distWeight;
+
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestOff = off;
+                    }
+                }
+
+                if (bestScore > 7.5) {
+                    peakPts.push({
+                        x: bx + nx * bestOff,
+                        y: by + ny * bestOff,
+                        w: bestScore
+                    });
+                }
+            }
+
+            if (peakPts.length < 6) {
+                const a = nx, b = ny, c = -(a * pA.x + b * pA.y);
+                snappedLines.push({ a, b, c });
+                continue;
+            }
+
+            let line = fitLineWeightedTLS(peakPts);
+            if (line) {
+                const inliers = [];
+                for (let i = 0; i < peakPts.length; i++) {
+                    const d = Math.abs(line.a * peakPts[i].x + line.b * peakPts[i].y + line.c);
+                    if (d <= 2.0) {
+                        inliers.push({ x: peakPts[i].x, y: peakPts[i].y, w: peakPts[i].w / (0.35 + d) });
+                    }
+                }
+                if (inliers.length >= 5) {
+                    line = fitLineWeightedTLS(inliers) || line;
+                }
+            }
+            snappedLines.push(line || { a: nx, b: ny, c: -(nx * pA.x + ny * pA.y) });
+        }
+
+        const tl = intersectLines(snappedLines[3], snappedLines[0]);
+        const tr = intersectLines(snappedLines[0], snappedLines[1]);
+        const br = intersectLines(snappedLines[1], snappedLines[2]);
+        const bl = intersectLines(snappedLines[2], snappedLines[3]);
+        if (!tl || !tr || !br || !bl) return seedQuad;
+
+        const candidate = [tl, tr, br, bl];
+        const margin = Math.max(sw, sh) * 0.05;
+        for (let i = 0; i < 4; i++) {
+            if (
+                candidate[i].x < -margin || candidate[i].x > sw - 1 + margin ||
+                candidate[i].y < -margin || candidate[i].y > sh - 1 + margin
+            ) {
+                return seedQuad;
+            }
+        }
+        if (!isConvexQuad(candidate) || !quadAnglesValid(candidate, 34, 146)) return seedQuad;
+        return orderQuadCornersClockwise(candidate);
+    }
+
     // Fallback Cue B: Directional Gradient Ray Scanner (for white paper on white/light table)
     function detectQuadByGradientRays(features, sw, sh) {
-        const { gradMag, gxArr, gyArr } = features;
+        const { L, gradMag, gxArr, gyArr } = features;
         const cx = sw * 0.5;
         const cy = sh * 0.5;
 
-        // Compute adaptive gradient threshold (88th percentile)
         const sortedG = Array.from(gradMag).sort((a, b) => a - b);
-        const gThresh = Math.max(8, sortedG[Math.floor(sortedG.length * 0.90)]);
+        const gThresh = Math.max(12.5, sortedG[Math.floor(sortedG.length * 0.90)]);
 
-        // Cast 72 rays from center outward and pick the strongest outermost clear document boundary jump
         const rayPts = [];
         const numRays = 72;
-        const maxR = Math.hypot(sw, sh) * 0.52;
+        const maxR = Math.hypot(sw, sh) * 0.50;
+        const borderMargin = Math.max(4, Math.round(Math.min(sw, sh) * 0.022));
 
         for (let rIdx = 0; rIdx < numRays; rIdx++) {
             const angle = (rIdx / numRays) * Math.PI * 2;
             const dx = Math.cos(angle);
             const dy = Math.sin(angle);
+            // Tangent perpendicular to ray
+            const tx = -dy;
+            const ty = dx;
 
             let bestR = -1;
             let bestVal = 0;
@@ -647,16 +759,32 @@
             for (let r = minStart; r < maxR; r += 1.0) {
                 const px = Math.round(cx + dx * r);
                 const py = Math.round(cy + dy * r);
-                if (px < 3 || px >= sw - 3 || py < 3 || py >= sh - 3) break;
+                if (px < borderMargin || px >= sw - borderMargin || py < borderMargin || py >= sh - borderMargin) break;
                 const idx = py * sw + px;
                 const gm = gradMag[idx];
                 if (gm < gThresh) continue;
 
-                // Alignment between ray direction and gradient direction
                 const align = Math.abs(gxArr[idx] * dx + gyArr[idx] * dy) / (gm + 1e-4);
-                // Favor outer structural edges over inner text lines
-                const radialBonus = 0.65 + 0.55 * (r / Math.min(sw, sh));
-                const score = gm * align * radialBonus;
+                if (align < 0.68) continue;
+
+                // Require tangential edge continuity so isolated floor speckles are ignored
+                const t1x = Math.min(sw - 2, Math.max(1, Math.round(px + tx * 2)));
+                const t1y = Math.min(sh - 2, Math.max(1, Math.round(py + ty * 2)));
+                const t2x = Math.min(sw - 2, Math.max(1, Math.round(px - tx * 2)));
+                const t2y = Math.min(sh - 2, Math.max(1, Math.round(py - ty * 2)));
+                const tangSupport = (gradMag[t1y * sw + t1x] + gradMag[t2y * sw + t2x]) * 0.5;
+                if (tangSupport < gThresh * 0.45) continue;
+
+                // Check inside-vs-outside lightness step along ray
+                const inX = Math.min(sw - 1, Math.max(0, Math.round(px - dx * 3)));
+                const inY = Math.min(sh - 1, Math.max(0, Math.round(py - dy * 3)));
+                const outX = Math.min(sw - 1, Math.max(0, Math.round(px + dx * 3)));
+                const outY = Math.min(sh - 1, Math.max(0, Math.round(py + dy * 3)));
+                const stepL = Math.abs(L[inY * sw + inX] - L[outY * sw + outX]);
+                if (stepL < 5.5) continue;
+
+                const radialBonus = 0.70 + 0.40 * (r / Math.min(sw, sh));
+                const score = gm * align * radialBonus * (1 + Math.min(0.6, stepL / 40));
                 if (score > bestVal) {
                     bestVal = score;
                     bestR = r;
@@ -668,45 +796,240 @@
             }
         }
 
-        if (rayPts.length < 20) return null;
+        if (rayPts.length < 26) return null;
         const hull = computeConvexHull(rayPts);
         const quad = findMaxAreaQuadOnHull(hull);
-        if (!quad || !isConvexQuad(quad) || !quadAnglesValid(quad)) return null;
-        return refineQuadByEdgeLines(quad, rayPts, gradMag, sw, sh);
+        if (!quad || !isConvexQuad(quad) || !quadAnglesValid(quad, 34, 146)) return null;
+        const refined = refineQuadByEdgeLines(quad, rayPts, gradMag, sw, sh);
+        return snapQuadEdgesToGradientPeaks(refined, features, sw, sh);
     }
 
-    // Score a candidate quad along its 4 edges using real gradient energy
-    function evaluateQuadEdgeConfidence(quad, gradMag, sw, sh) {
-        if (!quad || !isConvexQuad(quad) || !quadAnglesValid(quad)) return 0;
+    /**
+     * Multi-Cue Physical Document Quad Confidence Evaluator (0.0 -> 0.99)
+     * Rejects non-document textured floors, furniture, and viewport-border hulls by verifying:
+     *  1. Zero multi-side viewport frame hugging
+     *  2. Normal-aligned gradient support on individual sides (at least 3-4 sides)
+     *  3. Coherent Inside-vs-Outside CIE-LAB step contrast across paper boundaries
+     *  4. Interior paper substrate planarity & chroma uniformity (robust to dark printed text/stamps)
+     */
+    function evaluateQuadDocumentConfidence(quad, features, sw, sh) {
+        if (!quad || !isConvexQuad(quad) || !quadAnglesValid(quad, 34, 146)) return 0;
         const areaRatio = quadArea(quad[0], quad[1], quad[2], quad[3]) / (sw * sh);
-        if (areaRatio < 0.08 || areaRatio > 0.965) return 0;
+        if (areaRatio < 0.065 || areaRatio > 0.945) return 0;
 
-        let edgeHits = 0;
-        let totalSamples = 0;
+        const { L, A, B, gradMag, gxArr, gyArr } = features;
+
+        // 1. Reject quads hugging >= 2 outer camera borders (prevents locking onto camera frame over textured floor)
+        const borderTol = Math.max(2.5, Math.min(sw, sh) * 0.018);
+        let borderHugSides = 0;
+        for (let s = 0; s < 4; s++) {
+            const pA = quad[s];
+            const pB = quad[(s + 1) % 4];
+            const hugLeft = pA.x <= borderTol && pB.x <= borderTol;
+            const hugRight = pA.x >= sw - 1 - borderTol && pB.x >= sw - 1 - borderTol;
+            const hugTop = pA.y <= borderTol && pB.y <= borderTol;
+            const hugBot = pA.y >= sh - 1 - borderTol && pB.y >= sh - 1 - borderTol;
+            if (hugLeft || hugRight || hugTop || hugBot) borderHugSides++;
+        }
+        if (borderHugSides >= 2) return 0;
+
+        // 2. Per-side normal-aligned gradient & inside/outside step contrast verification
+        const sideScores = new Float32Array(4);
+        let signedBrightInsideVotes = 0;
+        let totalBoundarySamples = 0;
 
         for (let s = 0; s < 4; s++) {
             const pA = quad[s];
             const pB = quad[(s + 1) % 4];
-            const steps = 32;
+            const vx = pB.x - pA.x;
+            const vy = pB.y - pA.y;
+            const segLen = Math.hypot(vx, vy);
+            if (segLen < 12) return 0;
+
+            const ux = vx / segLen;
+            const uy = vy / segLen;
+            const nx = -uy; // inward normal
+            const ny = ux;
+
+            let alignedHits = 0;
+            let stepHits = 0;
+            let posPolarity = 0;
+            let negPolarity = 0;
+            let samples = 0;
+            const steps = 30;
+
             for (let k = 3; k < steps - 3; k++) {
                 const t = k / steps;
-                const x = Math.round(pA.x + (pB.x - pA.x) * t);
-                const y = Math.round(pA.y + (pB.y - pA.y) * t);
-                if (x < 1 || x >= sw - 1 || y < 1 || y >= sh - 1) continue;
-                totalSamples++;
-                // Max gradient in 3x3 neighborhood of predicted line
-                let localMax = 0;
-                for (let dy = -1; dy <= 1; dy++) {
-                    for (let dx = -1; dx <= 1; dx++) {
-                        const g = gradMag[(y + dy) * sw + (x + dx)];
-                        if (g > localMax) localMax = g;
+                const cx = pA.x + vx * t;
+                const cy = pA.y + vy * t;
+                const rx = Math.round(cx);
+                const ry = Math.round(cy);
+                if (rx < 2 || rx >= sw - 2 || ry < 2 || ry >= sh - 2) continue;
+                samples++;
+                totalBoundarySamples++;
+
+                // Best normal-aligned gradient within +-2px along normal
+                let bestNormalG = 0;
+                for (let off = -2; off <= 2; off++) {
+                    const gxP = Math.min(sw - 2, Math.max(1, Math.round(cx + nx * off)));
+                    const gyP = Math.min(sh - 2, Math.max(1, Math.round(cy + ny * off)));
+                    const idx = gyP * sw + gxP;
+                    const gm = gradMag[idx];
+                    if (gm < 6.0) continue;
+                    const nProj = Math.abs(gxArr[idx] * nx + gyArr[idx] * ny);
+                    const align = nProj / (gm + 1e-4);
+                    if (align >= 0.66 && nProj > bestNormalG) {
+                        bestNormalG = nProj;
                     }
                 }
-                if (localMax > 9.5) edgeHits += Math.min(1.3, localMax / 24);
+                if (bestNormalG >= 8.0) {
+                    alignedHits += Math.min(1.25, bestNormalG / 20);
+                }
+
+                // Inside (+3.5px inward) vs Outside (-3.5px outward) CIE-LAB step contrast
+                const inX = Math.min(sw - 1, Math.max(0, Math.round(cx + nx * 3.5)));
+                const inY = Math.min(sh - 1, Math.max(0, Math.round(cy + ny * 3.5)));
+                const outX = Math.min(sw - 1, Math.max(0, Math.round(cx - nx * 3.5)));
+                const outY = Math.min(sh - 1, Math.max(0, Math.round(cy - ny * 3.5)));
+                const inIdx = inY * sw + inX;
+                const outIdx = outY * sw + outX;
+
+                const dLSigned = L[inIdx] - L[outIdx];
+                const dChroma = Math.hypot(A[inIdx] - A[outIdx], B[inIdx] - B[outIdx]);
+                const dLab = Math.abs(dLSigned) + 1.45 * dChroma;
+
+                if (dLab >= 9.5) {
+                    stepHits += Math.min(1.2, dLab / 26);
+                    if (dLSigned >= 5) {
+                        posPolarity++;
+                        signedBrightInsideVotes++;
+                    } else if (dLSigned <= -5) {
+                        negPolarity++;
+                    }
+                }
+            }
+
+            if (samples < 8) {
+                sideScores[s] = 0;
+                continue;
+            }
+            const edgeRatio = Math.min(1, alignedHits / samples);
+            const stepRatio = Math.min(1, stepHits / samples);
+            const polarityCoherence = (posPolarity + negPolarity) > 0
+                ? Math.max(posPolarity, negPolarity) / (posPolarity + negPolarity)
+                : 0.5;
+            sideScores[s] = (0.58 * edgeRatio + 0.42 * stepRatio) * (0.72 + 0.28 * polarityCoherence);
+        }
+
+        const sortedSides = Array.from(sideScores).sort((a, b) => a - b);
+        const meanSide = (sortedSides[0] + sortedSides[1] + sortedSides[2] + sortedSides[3]) * 0.25;
+
+        // Require genuine straight-edge support on at least 3-4 sides (eliminates single chair leg + 3 floor hull lines)
+        if (sortedSides[1] < 0.27 || sortedSides[2] < 0.36 || meanSide < 0.38) {
+            return 0;
+        }
+        if (borderHugSides === 1 && sortedSides[0] < 0.12 && sortedSides[1] < 0.42) {
+            return 0;
+        }
+
+        // 3. Interior Paper Substrate Planarity & Chroma Homogeneity (4x4 bilinear grid inside quad)
+        const gridCoords = [0.22, 0.40, 0.60, 0.78];
+        const patchL = [];
+        const patchA = [];
+        const patchB = [];
+        const patchU = [];
+        const patchV = [];
+
+        for (let gi = 0; gi < 4; gi++) {
+            const v = gridCoords[gi];
+            for (let gj = 0; gj < 4; gj++) {
+                const u = gridCoords[gj];
+                // Bilinear interpolation of clockwise quad [TL, TR, BR, BL]
+                const px =
+                    (1 - u) * (1 - v) * quad[0].x +
+                    u * (1 - v) * quad[1].x +
+                    u * v * quad[2].x +
+                    (1 - u) * v * quad[3].x;
+                const py =
+                    (1 - u) * (1 - v) * quad[0].y +
+                    u * (1 - v) * quad[1].y +
+                    u * v * quad[2].y +
+                    (1 - u) * v * quad[3].y;
+
+                const localSamples = [];
+                for (let dy = -2; dy <= 2; dy++) {
+                    for (let dx = -2; dx <= 2; dx++) {
+                        const sx = Math.min(sw - 1, Math.max(0, Math.round(px + dx)));
+                        const sy = Math.min(sh - 1, Math.max(0, Math.round(py + dy)));
+                        const idx = sy * sw + sx;
+                        localSamples.push({ l: L[idx], a: A[idx], b: B[idx] });
+                    }
+                }
+                // 80th percentile lightness samples underlying paper substrate while ignoring dark printed text
+                localSamples.sort((p, q) => p.l - q.l);
+                const pick = localSamples[Math.floor(localSamples.length * 0.80)];
+                patchL.push(pick.l);
+                patchA.push(pick.a);
+                patchB.push(pick.b);
+                patchU.push(u - 0.5);
+                patchV.push(v - 0.5);
             }
         }
-        if (totalSamples < 20) return 0;
-        return Math.min(0.99, edgeHits / totalSamples);
+
+        // Fit linear illumination plane L(u,v) = c0 + cU*(u-0.5) + cV*(v-0.5) to allow smooth directional shadows
+        const nP = patchL.length;
+        let meanPL = 0, meanPA = 0, meanPB = 0;
+        for (let i = 0; i < nP; i++) {
+            meanPL += patchL[i];
+            meanPA += patchA[i];
+            meanPB += patchB[i];
+        }
+        meanPL /= nP;
+        meanPA /= nP;
+        meanPB /= nP;
+
+        let suu = 0, svv = 0, sul = 0, svl = 0;
+        for (let i = 0; i < nP; i++) {
+            suu += patchU[i] * patchU[i];
+            svv += patchV[i] * patchV[i];
+            sul += patchU[i] * (patchL[i] - meanPL);
+            svl += patchV[i] * (patchL[i] - meanPL);
+        }
+        const slopeU = suu > 0 ? sul / suu : 0;
+        const slopeV = svv > 0 ? svl / svv : 0;
+
+        let planarMadL = 0;
+        let chromaSpread = 0;
+        for (let i = 0; i < nP; i++) {
+            const predL = meanPL + slopeU * patchU[i] + slopeV * patchV[i];
+            planarMadL += Math.abs(patchL[i] - predL);
+            chromaSpread += Math.hypot(patchA[i] - meanPA, patchB[i] - meanPB);
+        }
+        planarMadL /= nP;
+        chromaSpread /= nP;
+
+        // Multi-object clutter (e.g. slate stone + sandal + wooden chair) has high non-planar L residual & high chroma spread
+        if (planarMadL > 22.0 || chromaSpread > 13.5) {
+            return 0;
+        }
+        const surfaceQuality = Math.max(
+            0,
+            Math.min(1, 1 - (planarMadL / 28) * 0.55 - (chromaSpread / 18) * 0.45)
+        );
+
+        // 4. Physical 3D aspect ratio plausibility check
+        const aspect3D = recover3DAspectRatio(quad, sw, sh, 'free_3d', 600);
+        if (aspect3D.aspectWH < 0.36 || aspect3D.aspectWH > 2.75) {
+            return 0;
+        }
+        const ratioNorm = aspect3D.aspectWH <= 1 ? aspect3D.aspectWH : 1 / aspect3D.aspectWH;
+        // Standard A4 (0.707), Letter (0.773), ID Card (0.631) all fall in [0.56, 0.84]
+        const docAspectBonus = (ratioNorm >= 0.55 && ratioNorm <= 0.85) ? 0.06 : 0;
+        const brightPaperBonus = (meanPL >= 145 && signedBrightInsideVotes > totalBoundarySamples * 0.35) ? 0.05 : 0;
+
+        const rawConf = meanSide * 0.72 + surfaceQuality * 0.22 + docAspectBonus + brightPaperBonus;
+        if (rawConf < 0.45) return 0;
+        return Math.min(0.99, rawConf);
     }
 
     /**
@@ -721,8 +1044,9 @@
         const { data, sw, sh } = downsampleRgba(srcData, srcW, srcH, 360);
         const features = buildVisionFeatureMaps(data, sw, sh);
         const { L, A, B, gradMag } = features;
+        const N = sw * sh;
 
-        // 1. Model outer border background (3px border ring)
+        // 1. Model outer border background ring
         const bgL = [], bgA = [], bgB = [];
         const bThick = Math.max(2, Math.round(Math.min(sw, sh) * 0.025));
         for (let x = 0; x < sw; x += 2) {
@@ -758,18 +1082,38 @@
         }
         madBg /= Math.max(1, bgL.length);
 
-        // 2. Model interior paper core (32%..68% central box, taking upper 65th percentile lightness to ignore dark text)
+        // 2. Model interior paper core lightness (upper 75th percentile of central region)
         const coreL = [];
-        for (let y = Math.floor(sh * 0.30); y < Math.floor(sh * 0.70); y += 2) {
-            for (let x = Math.floor(sw * 0.30); x < Math.floor(sw * 0.70); x += 2) {
+        for (let y = Math.floor(sh * 0.28); y < Math.floor(sh * 0.72); y += 2) {
+            for (let x = Math.floor(sw * 0.28); x < Math.floor(sw * 0.72); x += 2) {
                 coreL.push(L[y * sw + x]);
             }
         }
         coreL.sort((x, y) => x - y);
-        const paperL = coreL.length ? coreL[Math.floor(coreL.length * 0.72)] : 210;
+        const paperL = coreL.length ? coreL[Math.floor(coreL.length * 0.75)] : 210;
 
-        // 3. Cue A: Adaptive CIE-LAB Saliency Segmentation
-        const N = sw * sh;
+        let bestQuadSmall = null;
+        let bestConf = 0;
+
+        const tryMaskCandidate = (mask) => {
+            const comp = extractMainDocumentComponent(mask, sw, sh);
+            if (!comp || comp.area < N * 0.065 || comp.area > N * 0.945 || comp.boundary.length < 24) return;
+            const hull = computeConvexHull(comp.boundary);
+            const seedQuad = findMaxAreaQuadOnHull(hull);
+            if (!seedQuad || !isConvexQuad(seedQuad)) return;
+            const lineRefined = refineQuadByEdgeLines(seedQuad, comp.boundary, gradMag, sw, sh);
+            const peakSnapped = snapQuadEdgesToGradientPeaks(lineRefined, features, sw, sh);
+
+            for (const cand of [peakSnapped, lineRefined]) {
+                const conf = evaluateQuadDocumentConfidence(cand, features, sw, sh);
+                if (conf > bestConf) {
+                    bestConf = conf;
+                    bestQuadSmall = cand;
+                }
+            }
+        };
+
+        // 3A. Cue A1: Adaptive CIE-LAB Saliency against outer perimeter
         const fgMask = new Uint8Array(N);
         const adaptiveThresh = Math.max(16, Math.min(58, madBg * 2.0 + 14));
         const paperBrighterThanBg = (paperL - mBgL) > 12;
@@ -785,31 +1129,27 @@
                 fgMask[i] = 1;
             }
         }
+        tryMaskCandidate(fgMask);
 
-        let bestQuadSmall = null;
-        let bestConf = 0;
-
-        const comp = extractMainDocumentComponent(fgMask, sw, sh);
-        if (comp && comp.area > N * 0.09 && comp.area < N * 0.95 && comp.boundary.length >= 24) {
-            const hull = computeConvexHull(comp.boundary);
-            const seedQuad = findMaxAreaQuadOnHull(hull);
-            if (seedQuad && isConvexQuad(seedQuad)) {
-                const refined = refineQuadByEdgeLines(seedQuad, comp.boundary, gradMag, sw, sh);
-                const conf = evaluateQuadEdgeConfidence(refined, gradMag, sw, sh);
-                const areaRatio = quadArea(refined[0], refined[1], refined[2], refined[3]) / N;
-                if (areaRatio > 0.09 && areaRatio < 0.96) {
-                    bestQuadSmall = refined;
-                    bestConf = Math.max(0.55, conf);
+        // 3B. Cue A2: Bright Low-Chroma Paper Sheet Mask (excels when paper sits on heterogeneous multi-color desk/floor)
+        if (bestConf < 0.78 && paperL >= 145) {
+            const paperMask = new Uint8Array(N);
+            const minSheetL = Math.max(mBgL + 14, Math.min(paperL - 36, 175));
+            for (let i = 0; i < N; i++) {
+                const chroma = Math.hypot(A[i], B[i]);
+                if (L[i] >= minSheetL && chroma <= 26) {
+                    paperMask[i] = 1;
                 }
             }
+            tryMaskCandidate(paperMask);
         }
 
-        // 4. Cue B: Gradient Ray Boundary Detector (excels on white paper over light/white desk)
-        if (!bestQuadSmall || bestConf < 0.62) {
+        // 4. Cue B: Normal-Aligned Gradient Ray Detector (for white paper on white/light table)
+        if (!bestQuadSmall || bestConf < 0.68) {
             const rayQuad = detectQuadByGradientRays(features, sw, sh);
             if (rayQuad) {
-                const rayConf = evaluateQuadEdgeConfidence(rayQuad, gradMag, sw, sh);
-                if (rayConf > bestConf && rayConf >= 0.42) {
+                const rayConf = evaluateQuadDocumentConfidence(rayQuad, features, sw, sh);
+                if (rayConf > bestConf && rayConf >= 0.48) {
                     bestQuadSmall = rayQuad;
                     bestConf = rayConf;
                 }
@@ -822,7 +1162,7 @@
         let finalCorners;
         let detected = false;
 
-        if (bestQuadSmall) {
+        if (bestQuadSmall && bestConf >= 0.48) {
             detected = true;
             const unpadded = bestQuadSmall.map(p => ({
                 x: p.x * scaleX,

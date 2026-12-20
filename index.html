@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
-    <meta name="description" content="ScanRinPro v4.0 — Ứng dụng iOS &amp; Android Quét tài liệu A4 AI, Làm sạch OmniFix (xóa bóng, vết nhăn, ngón tay, chữ viết tay), OCR 41 ngôn ngữ, Dịch hình ảnh, Ký số, Mật khẩu PDF và Chuyển đổi Word/Excel chạy Offline.">
+    <meta name="description" content="ScanRinPro — Ứng dụng iOS &amp; Android Quét tài liệu A4 AI, Làm sạch OmniFix (xóa bóng, vết nhăn, ngón tay, chữ viết tay), OCR 41 ngôn ngữ, Dịch hình ảnh, Ký số, Mật khẩu PDF và Chuyển đổi Word/Excel chạy Offline.">
     <meta name="theme-color" content="#0a66e6">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="ScanRinPro">
     <meta name="format-detection" content="telephone=no">
-    <title>ScanRinPro v4.0 — Ứng Dụng iOS &amp; Android Quét Tài Liệu A4 AI &amp; Xử Lý PDF</title>
+    <title>ScanRinPro</title>
 
     <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
     <link rel="icon" type="image/svg+xml" href="./icons/logo-scanrinpro.svg">
@@ -152,6 +152,11 @@
                 <path d="M21 12a9 9 0 0 0-15.4-6.3L3 8"/><polyline points="3 3 3 8 8 8"/>
                 <path d="M3 12a9 9 0 0 0 15.4 6.3L21 16"/><polyline points="16 16 21 16 21 21"/>
             </symbol>
+            <symbol id="ico-info-app" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9.5" fill="currentColor" fill-opacity="0.12"/>
+                <line x1="12" y1="11" x2="12" y2="16.5"/>
+                <circle cx="12" cy="7.5" r="0.8" fill="currentColor"/>
+            </symbol>
         </defs>
     </svg>
 
@@ -183,13 +188,7 @@
                     </svg>
                 </div>
                 <div class="brand-titles">
-                    <h1>
-                        ScanRinPro
-                        <button type="button" id="btnVersionUpdateChip" class="version-chip version-chip-btn" onclick="openUpdateAppModal(false)" title="Bấm để kiểm tra &amp; cập nhật phiên bản mới từ GitHub">
-                            <span id="updateChipDot" class="update-pulse-dot hidden"></span>
-                            <span id="headerVersionChipText">v4.0 App</span>
-                        </button>
-                    </h1>
+                    <h1>ScanRinPro</h1>
                     <p>Ứng Dụng iOS &amp; Android • OmniFix Làm Sạch Ảnh • OCR 41 Ngôn Ngữ, Ký Số &amp; Xử Lý PDF Offline</p>
                 </div>
             </div>
@@ -220,10 +219,10 @@
                     <span>Tải App</span>
                 </button>
 
-                <button id="btnOpenUpdateHeader" class="btn btn-sm" onclick="openUpdateAppModal(false)" title="Kiểm tra và cập nhật phiên bản mới nhất từ GitHub ngay trong ứng dụng">
+                <button id="btnOpenUpdateHeader" class="btn btn-sm" onclick="openUpdateAppModal(false)" title="Thông tin phần mềm, bản quyền phiên bản &amp; cập nhật từ GitHub">
                     <span id="updateHeaderBtnDot" class="update-pulse-dot hidden"></span>
-                    <svg width="14" height="14"><use href="#ico-refresh-update"/></svg>
-                    <span id="updateHeaderBtnLabel">Cập nhật</span>
+                    <svg width="14" height="14"><use href="#ico-info-app"/></svg>
+                    <span id="updateHeaderBtnLabel">Thông tin</span>
                 </button>
 
                 <button id="btnOpenVaultHeader" class="btn btn-sm" onclick="openVaultSyncModal('vault')" title="Kho Hồ sơ lưu trữ theo thư mục & Đồng bộ đám mây Điện thoại - Máy tính">
@@ -1086,74 +1085,108 @@
     </div>
 
     <!-- =======================================================================
-         5. MODAL: MOBILE LIVE AI CAMERA VIEWFINDER (BATCH CONTINUOUS SCAN + TORCH)
+         5. MODAL: FULL-SCREEN MOBILE LIVE AI CAMERA STUDIO (100dvh EDGE-TO-EDGE)
          ======================================================================= -->
-    <div id="cameraModal" class="modal-backdrop no-print hidden">
-        <div class="modal-dialog" style="max-width:760px;">
-            <div class="modal-header">
-                <div>
-                    <h3 id="cameraModalTitle">Quét Tài Liệu Di Động — AI Tự Bắt 4 Điểm A4</h3>
-                    <p>Đặt tờ giấy A4 vào khung hình — Hỗ trợ chụp liên tiếp nhiều trang (Batch Scan) &amp; tự làm phẳng đồng loạt</p>
+    <div id="cameraModal" class="camera-fullscreen-modal no-print hidden" data-fit="cover">
+        <div class="camera-fs-shell">
+            <!-- Safe-Area Floating Top Bar (Zero overlap between Close, Mode, Fit, Flash & Flip) -->
+            <div class="cam-fs-topbar">
+                <div class="cam-topbar-left">
+                    <button type="button" class="cam-pill-btn" onclick="closeCameraModal()" aria-label="Đóng Camera">
+                        ✕ Đóng
+                    </button>
+                    <span id="cameraModalTitle" class="cam-mode-title">Quét A4 AI</span>
                 </div>
-                <button class="btn btn-icon-only" onclick="closeCameraModal()" aria-label="Đóng">✕</button>
-            </div>
-            <div class="modal-body">
-                <div class="camera-video-wrap">
-                    <video id="cameraVideo" autoplay playsinline muted></video>
-                    <canvas id="cameraAiOverlay"></canvas>
-                    <div id="cameraShutterFlash" class="camera-shutter-flash"></div>
-                    <div id="cameraHudStatus" class="camera-hud-badge">Đang tìm 4 góc trang giấy A4...</div>
-                    <button id="btnCameraTorch" class="camera-torch-btn hidden" onclick="toggleCameraTorch()" title="Bật / tắt đèn Flash chiếu sáng tài liệu">
+                <div class="cam-topbar-right">
+                    <button type="button" id="btnCameraViewMode" class="cam-pill-btn" onclick="toggleCameraViewFitMode()" title="Chuyển đổi hiển thị Tràn toàn màn hình hoặc Toàn khung cảm biến">
+                        ⛶ Tràn màn
+                    </button>
+                    <button type="button" id="btnCameraTorch" class="cam-pill-btn hidden" onclick="toggleCameraTorch()" title="Bật / tắt đèn Flash chiếu sáng tài liệu">
                         ⚡ Flash: Tắt
                     </button>
+                    <button type="button" class="cam-pill-btn" onclick="switchCameraFacing()" title="Đổi Camera trước / sau">
+                        ⇄ Đổi Cam
+                    </button>
+                </div>
+            </div>
+
+            <!-- Dedicated Centered AI Status Pill Row (Never collides with Flash or Top Buttons) -->
+            <div class="cam-fs-hud-row">
+                <div id="cameraHudStatus" class="camera-hud-badge">Đưa 4 góc trang giấy A4 vào khung dẫn hướng...</div>
+            </div>
+
+            <!-- Edge-to-Edge Full-Screen Optical Viewfinder -->
+            <div class="camera-video-wrap" id="cameraViewportWrap">
+                <video id="cameraVideo" autoplay playsinline muted></video>
+
+                <!-- Subtle A4 / Card 4-Corner Reference Guide (Auto-fades when AI locks onto real paper) -->
+                <div id="cameraGuideOverlay" class="camera-doc-guide" aria-hidden="true">
+                    <div class="camera-doc-guide-box" id="cameraGuideBox">
+                        <span class="cam-corner-brack tl"></span>
+                        <span class="cam-corner-brack tr"></span>
+                        <span class="cam-corner-brack br"></span>
+                        <span class="cam-corner-brack bl"></span>
+                    </div>
                 </div>
 
-                <!-- Batch Continuous Capture Tray (Appears when scanning multiple pages in 1 session) -->
+                <canvas id="cameraAiOverlay"></canvas>
+                <div id="cameraShutterFlash" class="camera-shutter-flash"></div>
+
+                <div id="cameraErrorMsg" class="cam-error-card hidden"></div>
+            </div>
+
+            <!-- Safe-Area Ergonomic Bottom Dock (Batch Tray + Switches + 72px Tactile Shutter Orb) -->
+            <div class="cam-fs-bottombar">
+                <!-- Batch Continuous Capture Tray -->
                 <div id="cameraBatchTray" class="camera-batch-tray hidden">
-                    <div style="display:flex; align-items:center; gap:10px;">
+                    <div style="display:flex; align-items:center; gap:9px; min-width:0;">
                         <img id="cameraBatchThumb" src="" alt="Trang vừa chụp" class="camera-batch-thumb">
-                        <div>
-                            <div style="font-size:12.5px; font-weight:800; color:var(--text-primary);">
-                                Đã chụp <span id="cameraBatchCount">0</span> trang trong phiên
+                        <div style="min-width:0;">
+                            <div style="font-size:12px; font-weight:800; color:#ffffff;">
+                                Đã chụp <span id="cameraBatchCount">0</span> trang
                             </div>
-                            <div style="font-size:11px; color:var(--text-muted);">
-                                Tiếp tục đưa trang kế tiếp vào khung hình...
+                            <div style="font-size:10.8px; color:rgba(226,232,240,0.82); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                                Đưa tờ kế tiếp vào khung...
                             </div>
                         </div>
                     </div>
-                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
-                        <button class="btn btn-sm btn-danger-soft" onclick="undoLastBatchCapture()">↶ Bỏ tờ cuối</button>
-                        <button class="btn btn-sm btn-emerald" style="font-weight:800;" onclick="finishBatchCameraSession()">
-                            ✓ Hoàn tất &amp; Làm phẳng (<span id="cameraBatchDoneCount">0</span>)
+                    <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                        <button type="button" class="cam-pill-btn cam-pill-danger" onclick="undoLastBatchCapture()">↶ Bỏ</button>
+                        <button type="button" class="cam-pill-btn cam-pill-emerald" onclick="finishBatchCameraSession()">
+                            ✓ Xong (<span id="cameraBatchDoneCount">0</span>)
                         </button>
                     </div>
                 </div>
 
-                <div id="cameraErrorMsg" class="hidden" style="margin-top:12px; padding:12px 14px; border-radius:12px; background:var(--accent-blue-soft); color:var(--text-primary); border:1px solid var(--lg-border-outer); font-size:12.5px; line-height:1.5;"></div>
+                <!-- Compact Toggles & Native HD Fallback Strip -->
+                <div class="cam-switches-row">
+                    <label id="batchScanSwitchWrap" class="cam-switch-chip">
+                        <input type="checkbox" id="toggleBatchScan" checked>
+                        <span>Chụp hàng loạt</span>
+                    </label>
+                    <label class="cam-switch-chip">
+                        <input type="checkbox" id="toggleAutoShutter" checked>
+                        <span>Tự chụp 4 góc</span>
+                    </label>
+                    <button type="button" class="cam-pill-btn cam-pill-cyan" onclick="openNativeHdCameraFromModal()">
+                        <svg width="13" height="13"><use href="#ico-camera-ai"/></svg>
+                        <span>Camera Gốc HD</span>
+                    </button>
+                </div>
 
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:14px; flex-wrap:wrap;">
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <button class="btn btn-sm" onclick="switchCameraFacing()">⇄ Đổi Camera</button>
-                        <button class="btn btn-sm btn-cyan" onclick="openNativeHdCameraFromModal()">
-                            <svg width="14" height="14"><use href="#ico-camera-ai"/></svg>
-                            Camera Gốc HD (iOS/Android)
-                        </button>
-                        <label id="batchScanSwitchWrap" class="lg-switch-pill" style="padding:4px 9px;">
-                            <input type="checkbox" id="toggleBatchScan" checked>
-                            <span class="lg-switch-track"></span>
-                            <span>Chụp hàng loạt</span>
-                        </label>
-                        <label class="lg-switch-pill" style="padding:4px 9px;">
-                            <input type="checkbox" id="toggleAutoShutter" checked>
-                            <span class="lg-switch-track"></span>
-                            <span>Tự chụp 4 góc</span>
-                        </label>
+                <!-- Main Thumb Shutter Row -->
+                <div class="cam-shutter-row">
+                    <div class="cam-shutter-side">
+                        <button type="button" class="cam-pill-btn" onclick="closeCameraModal()">Thoát</button>
                     </div>
-                    <div style="display:flex; gap:8px;">
-                        <button class="btn" onclick="closeCameraModal()">Đóng</button>
-                        <button id="btnCaptureFrame" class="btn btn-primary" style="padding:9px 18px; font-weight:800;" onclick="captureCameraFrame()">
-                            <svg width="16" height="16"><use href="#ico-camera-ai"/></svg>
-                            Chụp Trang
+                    <button type="button" id="btnCaptureFrame" class="cam-shutter-orb" onclick="captureCameraFrame()" aria-label="Chụp trang tài liệu">
+                        <span class="cam-shutter-ring">
+                            <span class="cam-shutter-core"></span>
+                        </span>
+                    </button>
+                    <div class="cam-shutter-side cam-shutter-side-right">
+                        <button type="button" id="btnCamQuickFinish" class="cam-pill-btn cam-pill-emerald hidden" onclick="finishBatchCameraSession()">
+                            ✓ Hoàn tất
                         </button>
                     </div>
                 </div>
@@ -1467,7 +1500,7 @@
                 <div style="display:flex; align-items:center; gap:11px;">
                     <img src="./icons/icon-192.png" alt="ScanRinPro App" style="width:42px; height:42px; border-radius:11px; box-shadow:var(--shadow-glass);">
                     <div>
-                        <h3>Tải Ứng Dụng ScanRinPro v4.0 Về Điện Thoại (iOS &amp; Android)</h3>
+                        <h3>Tải Ứng Dụng ScanRinPro Về Điện Thoại (iOS &amp; Android)</h3>
                         <p>Quét tài liệu A4 hàng loạt, làm sạch OmniFix AI, OCR 41 ngôn ngữ &amp; Xuất PDF hoạt động 100% Offline</p>
                     </div>
                 </div>
@@ -1499,7 +1532,7 @@
                             <span class="status-chip loaded">Android 7.0 – 16</span>
                         </div>
                         <p style="font-size:12.5px; color:var(--text-secondary); line-height:1.5;">
-                            Gói cài đặt <strong>.APK chính thức đã ký chứng chỉ bảo mật (v1+v2+v3)</strong>, tích hợp sẵn Engine Offline không cần Internet khi quét và xuất file PDF.
+                            Gói cài đặt <strong>.APK chính thức đã ký chứng chỉ bảo mật (v2+v3)</strong>, tích hợp sẵn Engine Offline không cần Internet khi quét và xuất file PDF.
                         </p>
 
                         <button id="btnDownloadApkDirect" class="btn btn-xl btn-emerald" style="width:100%;" onclick="downloadAndroidApkNow()">
@@ -1561,30 +1594,46 @@
     </div>
 
     <!-- =======================================================================
-         10C. MODAL: CẬP NHẬT PHẦN MỀM TRỰC TIẾP TỪ GITHUB (IN-APP AUTO-UPDATER)
+         10C. MODAL: THÔNG TIN PHẦN MỀM, BẢN QUYỀN PHIÊN BẢN & TỰ CẬP NHẬT GITHUB
          ======================================================================= -->
     <div id="updateAppModal" class="modal-backdrop no-print hidden">
-        <div class="modal-dialog" style="max-width:640px;">
+        <div class="modal-dialog" style="max-width:650px;">
             <div class="modal-header">
                 <div style="display:flex; align-items:center; gap:11px;">
-                    <img src="./icons/icon-192.png" alt="ScanRinPro" style="width:40px; height:40px; border-radius:10px; box-shadow:var(--shadow-glass);">
+                    <img src="./icons/icon-192.png" alt="ScanRinPro" style="width:42px; height:42px; border-radius:11px; box-shadow:var(--shadow-glass);">
                     <div>
-                        <h3>Cập Nhật Phần Mềm ScanRinPro Từ GitHub</h3>
-                        <p>Đồng bộ tính năng mới trực tiếp ngay trong ứng dụng — Giữ nguyên 100% dữ liệu Kho hồ sơ</p>
+                        <h3>Thông Tin Phần Mềm — ScanRinPro</h3>
+                        <p>Thông tin phiên bản, bản quyền tác giả &amp; cập nhật phần mềm trực tiếp từ GitHub</p>
                     </div>
                 </div>
                 <button class="btn btn-icon-only" onclick="closeUpdateAppModal()" aria-label="Đóng">✕</button>
             </div>
             <div class="modal-body" style="display:flex; flex-direction:column; gap:13px;">
+                <!-- Official Software Version & Copyright Identity Block -->
+                <div class="app-about-card">
+                    <div class="app-about-row">
+                        <div>
+                            <div style="font-size:15px; font-weight:800; color:var(--text-primary);">Phần mềm ScanRinPro</div>
+                            <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">
+                                Ứng dụng Quét Tài Liệu A4 AI, OmniFix Làm Sạch Ảnh, OCR 41 Ngôn Ngữ &amp; Xử Lý PDF Offline
+                            </div>
+                        </div>
+                        <span id="aboutVersionBadge" class="status-chip loaded" style="font-size:12.5px; font-weight:800;">Phiên bản 4.1.0</span>
+                    </div>
+                    <div class="app-about-copyright" id="aboutCopyrightText">
+                        <strong>Bản quyền:</strong> Copyright © Tiến Phạm — Ban QLDA ĐTXD công trình Nông Nghiệp — Thành Phố Đồng Nai.
+                    </div>
+                </div>
+
                 <div class="update-version-strip">
                     <div class="update-ver-box">
-                        <span class="update-ver-label">Phiên bản đang dùng</span>
-                        <strong id="updCurrentVerText" class="update-ver-num">v4.0.0</strong>
+                        <span class="update-ver-label">Phiên bản hiện tại</span>
+                        <strong id="updCurrentVerText" class="update-ver-num">4.1.0</strong>
                     </div>
                     <div style="font-size:18px; font-weight:800; color:var(--text-muted);">→</div>
                     <div class="update-ver-box">
                         <span class="update-ver-label">Mới nhất trên GitHub</span>
-                        <strong id="updLatestVerText" class="update-ver-num" style="color:var(--accent-emerald);">v4.0.0</strong>
+                        <strong id="updLatestVerText" class="update-ver-num" style="color:var(--accent-emerald);">4.1.0</strong>
                     </div>
                     <span id="updStatusBadge" class="status-chip loaded ml-auto">Đang là bản mới nhất</span>
                 </div>
@@ -1595,7 +1644,7 @@
 
                 <div class="crop-preview-box" style="display:flex; flex-direction:column; gap:8px;">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                        <strong style="font-size:12.8px; color:var(--text-primary);">Nội dung cập nhật (Changelog):</strong>
+                        <strong style="font-size:12.8px; color:var(--text-primary);">Nhật ký phiên bản (Changelog):</strong>
                         <span id="updReleaseDateText" style="font-size:11.5px; color:var(--text-muted); font-weight:600;">2026-12-20</span>
                     </div>
                     <ul id="updChangelogList" class="changelog-clean-list"></ul>
@@ -1628,7 +1677,7 @@
     </div>
 
     <!-- =======================================================================
-         11. BOTTOM STATUS BAR & COPYRIGHT
+         11. BOTTOM STATUS BAR
          ======================================================================= -->
     <footer class="status-bar no-print">
         <div class="status-left">
@@ -1636,7 +1685,9 @@
             <span id="statusText">Sẵn sàng — Ứng dụng Quét A4 AI Offline, OmniFix 6 lớp, OCR 41 ngôn ngữ, Ký số, Mật khẩu PDF &amp; Tự cập nhật GitHub.</span>
         </div>
         <div class="status-copyright">
-            ScanRinPro v4.0 • copyright by Tiến Phạm - Ban QLDA ĐTXD công trình Nông Nghiệp - Thành Phố Đồng Nai.
+            <span>ScanRinPro</span>
+            <span style="opacity:0.45;">•</span>
+            <button type="button" class="footer-info-link" onclick="openUpdateAppModal(false)">Thông tin phần mềm &amp; Bản quyền</button>
         </div>
     </footer>
 

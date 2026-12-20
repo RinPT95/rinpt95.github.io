@@ -1,4 +1,4 @@
-# ScanRinPro v4.0.0 — Trang Chủ Tải Ứng Dụng iOS & Android + Web Công Khai Chính Thức
+# ScanRinPro — Trang Chủ Tải Ứng Dụng iOS & Android + Web Công Khai Chính Thức
 
 🌐 **Mở hoặc Tải Ứng Dụng Ngay:** **[https://rinpt95.github.io](https://rinpt95.github.io)** *(Hộp thoại tải App: **[https://rinpt95.github.io/?download=app](https://rinpt95.github.io/?download=app)**)*
 

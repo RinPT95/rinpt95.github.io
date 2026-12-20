@@ -329,7 +329,7 @@
 			<key>PayloadDescription</key>
 			<string>Cài đặt ứng dụng ScanRinPro toàn màn hình trên iPhone và iPad</string>
 			<key>PayloadDisplayName</key>
-			<string>Ứng dụng ScanRinPro AI</string>
+			<string>ScanRinPro</string>
 			<key>PayloadIdentifier</key>
 			<string>com.rinpham.scanrinpro.webclip.v4</string>
 			<key>PayloadType</key>
@@ -345,9 +345,9 @@
 		</dict>
 	</array>
 	<key>PayloadDescription</key>
-	<string>Cài đặt biểu tượng ứng dụng ScanRinPro v4.0 (Quét tài liệu A4 AI, OmniFix làm sạch ảnh, OCR 41 ngôn ngữ, Ký số &amp; Xử lý PDF Offline) lên Màn hình chính iOS.</string>
+	<string>Cài đặt biểu tượng ứng dụng ScanRinPro (Quét tài liệu A4 AI, OmniFix làm sạch ảnh, OCR 41 ngôn ngữ, Ký số &amp; Xử lý PDF Offline) lên Màn hình chính iOS.</string>
 	<key>PayloadDisplayName</key>
-	<string>ScanRinPro v4.0 — Ứng Dụng iOS</string>
+	<string>ScanRinPro</string>
 	<key>PayloadIdentifier</key>
 	<string>com.rinpham.scanrinpro.ios.profile.v4</string>
 	<key>PayloadOrganization</key>
