@@ -1862,6 +1862,267 @@ html[data-layout="mobile"] .pc-hub-only {
 }
 
 /* ============================================================================
+   10C. v4.0 NATIVE MOBILE APP SHELL, BATCH CAMERA & DOWNLOAD APP CENTER
+   ============================================================================ */
+
+/* True Native Mobile App Feel: lock rubber-band overscroll & tap highlight */
+html[data-layout="mobile"],
+html[data-standalone="true"] {
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html[data-standalone="true"] .hide-when-installed {
+    display: none !important;
+}
+
+/* Safe-area protection for modals on iPhone Notch / Dynamic Island & Android StatusBar */
+html[data-layout="mobile"] .modal-backdrop {
+    padding: calc(10px + var(--safe-top)) 10px calc(12px + var(--safe-bottom));
+}
+
+/* Smart Dismissible Mobile App Install Banner */
+.mobile-install-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    margin-bottom: 10px;
+    border-radius: 16px;
+    background: var(--lg-fill-strong);
+    -webkit-backdrop-filter: blur(22px) saturate(185%);
+    backdrop-filter: blur(22px) saturate(185%);
+    border: 1px solid rgba(16, 185, 129, 0.36);
+    box-shadow: var(--shadow-glass);
+}
+
+.mobile-install-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.mobile-install-banner-left img {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    flex-shrink: 0;
+    box-shadow: 0 4px 10px rgba(10, 102, 230, 0.25);
+}
+
+/* Camera Shutter Optical Flash, Torch Button & Batch Continuous Capture Tray */
+.camera-shutter-flash {
+    position: absolute;
+    inset: 0;
+    background: #ffffff;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease-out;
+    z-index: 12;
+}
+
+.camera-shutter-flash.flash-on {
+    opacity: 0.82;
+    transition: none;
+}
+
+.camera-torch-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 11;
+    padding: 5px 11px;
+    border-radius: var(--r-pill);
+    background: rgba(11, 23, 42, 0.75);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.camera-torch-btn.torch-active {
+    background: rgba(245, 158, 11, 0.92);
+    color: #111827;
+    border-color: #fde68a;
+}
+
+.camera-batch-tray {
+    margin-top: 11px;
+    padding: 9px 12px;
+    border-radius: var(--r-md);
+    background: var(--lg-fill-well);
+    border: 1.5px solid rgba(16, 185, 129, 0.42);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.camera-batch-thumb {
+    width: 42px;
+    height: 54px;
+    object-fit: cover;
+    border-radius: 6px;
+    background: #ffffff;
+    border: 1.5px solid #10b981;
+    box-shadow: 2px 2px 0 rgba(16, 185, 129, 0.28);
+}
+
+/* Download App Center Grid & Step Cards */
+.app-download-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 14px;
+    align-items: stretch;
+}
+
+.app-store-card {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+}
+
+.install-steps-box {
+    margin-top: auto;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: var(--lg-fill-strong);
+    border: 1px solid var(--lg-border-outer);
+    font-size: 11.8px;
+    line-height: 1.52;
+    color: var(--text-secondary);
+}
+
+.install-steps-box ol {
+    margin: 5px 0 0 17px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.modal-body {
+    overflow-x: hidden;
+}
+
+@media (max-width: 860px) {
+    .app-download-grid {
+        grid-template-columns: 1fr;
+    }
+    .app-store-card.mobile-tab-hidden {
+        display: none !important;
+    }
+    .download-os-tabs {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+    .download-os-tabs .lg-seg-btn {
+        justify-content: center;
+        padding: 7px 6px;
+        font-size: 11.5px;
+        min-width: 0;
+    }
+}
+
+/* In-App GitHub Auto-Updater UI & Clean Aligned Changelog (CLAUDE.md Sec 3.3) */
+.version-chip-btn {
+    border: 1px solid rgba(10, 102, 230, 0.24);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: inherit;
+    transition: transform 0.15s var(--ease-spring), background 0.15s ease;
+}
+
+.version-chip-btn:hover {
+    transform: translateY(-1px);
+}
+
+.version-chip-btn.has-update {
+    background: rgba(16, 185, 129, 0.18);
+    color: var(--accent-emerald);
+    border-color: rgba(16, 185, 129, 0.48);
+}
+
+.update-pulse-dot {
+    width: 7.5px;
+    height: 7.5px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.28);
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.github-update-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 13px;
+    margin-bottom: 10px;
+    border-radius: 15px;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(10, 102, 230, 0.12));
+    border: 1.5px solid rgba(16, 185, 129, 0.48);
+    box-shadow: var(--shadow-glass);
+    flex-wrap: wrap;
+}
+
+.update-version-strip {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 14px;
+    border-radius: var(--r-md);
+    background: var(--lg-fill-well);
+    border: 1px solid var(--lg-border-outer);
+    flex-wrap: wrap;
+}
+
+.update-ver-box {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.update-ver-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
+}
+
+.update-ver-num {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.changelog-clean-list {
+    margin: 0;
+    padding: 0 0 0 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12.3px;
+    line-height: 1.52;
+    color: var(--text-secondary);
+    text-align: left;
+}
+
+.changelog-clean-list li {
+    padding-left: 2px;
+}
+
+/* ============================================================================
    11. EXACT 1:1 MILLIMETER PRINT ENGINE (@media print)
    ============================================================================ */
 #print-area {

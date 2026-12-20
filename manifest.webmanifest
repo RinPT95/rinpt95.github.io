@@ -1,18 +1,89 @@
 {
-  "name": "ScanRinPro v3.0 — Quét A4 AI, OCR 41 Ngôn Ngữ & Xử Lý PDF",
+  "id": "./?app=scanrinpro",
+  "name": "ScanRinPro — Quét Tài Liệu A4 AI & Xử Lý PDF",
   "short_name": "ScanRinPro",
-  "description": "Quét và làm sạch ảnh OmniFix AI (xóa bóng, vết nhăn, che ngón tay), OCR 41 ngôn ngữ & hình ảnh dịch, ký số, khóa mật khẩu PDF, chuyển đổi Word/Excel và đồng bộ Điện thoại - PC.",
-  "start_url": "./index.html",
+  "description": "Ứng dụng quét và làm sạch ảnh OmniFix AI (xóa bóng, vết nhăn, che ngón tay), OCR 41 ngôn ngữ & hình ảnh dịch, ký số, khóa mật khẩu PDF và chuyển đổi Word/Excel chạy Offline trên iOS & Android.",
+  "lang": "vi",
+  "dir": "ltr",
+  "start_url": "./index.html?source=pwa",
+  "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "background_color": "#eaf0f7",
   "theme_color": "#0a66e6",
   "orientation": "any",
+  "categories": ["productivity", "utilities", "business"],
+  "prefer_related_applications": false,
   "icons": [
+    {
+      "src": "./icons/icon-72.png",
+      "sizes": "72x72",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-96.png",
+      "sizes": "96x96",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-128.png",
+      "sizes": "128x128",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-144.png",
+      "sizes": "144x144",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
     {
       "src": "./icons/logo-scanrinpro.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Quét Tài Liệu A4 AI",
+      "short_name": "Quét A4 AI",
+      "description": "Mở thẳng Camera AI bắt 4 góc & làm sạch OmniFix",
+      "url": "./index.html?action=scan_a4",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Ghép 2 Mặt CCCD / Giấy Tờ",
+      "short_name": "Ghép 2 Mặt",
+      "description": "Ghép 2 mặt giấy tờ chuẩn tỷ lệ thực 1:1 mm trên A4",
+      "url": "./index.html?action=dual_card",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

@@ -3,26 +3,30 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
-    <meta name="description" content="ScanRinPro v3.0 — Bộ công cụ AI Quét tài liệu A4, Làm sạch OmniFix (xóa bóng, vết nhăn, ngón tay, chữ viết tay), OCR 41 ngôn ngữ, Dịch hình ảnh, Ký số, Mật khẩu PDF và Chuyển đổi Word/Excel.">
+    <meta name="description" content="ScanRinPro v4.0 — Ứng dụng iOS &amp; Android Quét tài liệu A4 AI, Làm sạch OmniFix (xóa bóng, vết nhăn, ngón tay, chữ viết tay), OCR 41 ngôn ngữ, Dịch hình ảnh, Ký số, Mật khẩu PDF và Chuyển đổi Word/Excel chạy Offline.">
     <meta name="theme-color" content="#0a66e6">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="ScanRinPro">
-    <title>ScanRinPro v3.0 — AI Quét Làm Sạch OmniFix, OCR 41 Ngôn Ngữ &amp; Xử Lý PDF</title>
+    <meta name="format-detection" content="telephone=no">
+    <title>ScanRinPro v4.0 — Ứng Dụng iOS &amp; Android Quét Tài Liệu A4 AI &amp; Xử Lý PDF</title>
 
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
     <link rel="icon" type="image/svg+xml" href="./icons/logo-scanrinpro.svg">
-    <link rel="apple-touch-icon" href="./icons/logo-scanrinpro.svg">
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+    <link rel="apple-touch-startup-image" href="./icons/apple-splash-portrait.png">
     <link rel="manifest" href="./manifest.webmanifest">
 
-    <!-- Typography: Plus Jakarta Sans & Inter -->
+    <!-- Typography: Plus Jakarta Sans & Inter (with instant system font fallback when offline) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
-    <!-- Core PDF & iPhone HEIC Engines -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
+    <!-- Core PDF & iPhone HEIC Engines (Bundled locally for 100% Offline Mobile App + CDN fallback) -->
+    <script src="./vendor/jspdf.umd.min.js" onerror="this.onerror=null;this.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'"></script>
+    <script src="./vendor/pdf.min.js" onerror="this.onerror=null;this.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'"></script>
+    <script src="./vendor/heic2any.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js'"></script>
 
     <!-- Dynamic @page style for Exact 1:1 Millimeter A4 Printing -->
     <style id="dynamic-print-page">
@@ -139,6 +143,15 @@
                 <rect x="4" y="11" width="16" height="10" rx="2" fill="currentColor" fill-opacity="0.12"/>
                 <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
             </symbol>
+            <symbol id="ico-download-app" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="5" y="2" width="14" height="20" rx="3" fill="currentColor" fill-opacity="0.14"/>
+                <path d="M12 7v7"/><polyline points="9 11.5 12 14.5 15 11.5"/>
+                <line x1="10" y1="18.5" x2="14" y2="18.5"/>
+            </symbol>
+            <symbol id="ico-refresh-update" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 0 0-15.4-6.3L3 8"/><polyline points="3 3 3 8 8 8"/>
+                <path d="M3 12a9 9 0 0 0 15.4 6.3L21 16"/><polyline points="16 16 21 16 21 21"/>
+            </symbol>
         </defs>
     </svg>
 
@@ -172,9 +185,12 @@
                 <div class="brand-titles">
                     <h1>
                         ScanRinPro
-                        <span class="version-chip">v3.0 AI</span>
+                        <button type="button" id="btnVersionUpdateChip" class="version-chip version-chip-btn" onclick="openUpdateAppModal(false)" title="Bấm để kiểm tra &amp; cập nhật phiên bản mới từ GitHub">
+                            <span id="updateChipDot" class="update-pulse-dot hidden"></span>
+                            <span id="headerVersionChipText">v4.0 App</span>
+                        </button>
                     </h1>
-                    <p>OmniFix Làm Sạch Ảnh • OCR 41 Ngôn Ngữ &amp; Dịch Ảnh • Chữ Ký Số, Mật Khẩu &amp; Chuyển Đổi PDF</p>
+                    <p>Ứng Dụng iOS &amp; Android • OmniFix Làm Sạch Ảnh • OCR 41 Ngôn Ngữ, Ký Số &amp; Xử Lý PDF Offline</p>
                 </div>
             </div>
 
@@ -198,6 +214,17 @@
                     <span class="lg-switch-track"></span>
                     <span>AI Tự Quét 4 Góc</span>
                 </label>
+
+                <button id="btnOpenDownloadApp" class="btn btn-sm btn-emerald hide-when-installed" onclick="openDownloadAppModal()" title="Tải ứng dụng ScanRinPro về cài đặt trên iPhone (iOS) và Điện thoại Android (.APK)">
+                    <svg width="15" height="15"><use href="#ico-download-app"/></svg>
+                    <span>Tải App</span>
+                </button>
+
+                <button id="btnOpenUpdateHeader" class="btn btn-sm" onclick="openUpdateAppModal(false)" title="Kiểm tra và cập nhật phiên bản mới nhất từ GitHub ngay trong ứng dụng">
+                    <span id="updateHeaderBtnDot" class="update-pulse-dot hidden"></span>
+                    <svg width="14" height="14"><use href="#ico-refresh-update"/></svg>
+                    <span id="updateHeaderBtnLabel">Cập nhật</span>
+                </button>
 
                 <button id="btnOpenVaultHeader" class="btn btn-sm" onclick="openVaultSyncModal('vault')" title="Kho Hồ sơ lưu trữ theo thư mục & Đồng bộ đám mây Điện thoại - Máy tính">
                     <svg width="15" height="15"><use href="#ico-cloud-sync"/></svg>
@@ -225,6 +252,40 @@
          2. MAIN ADAPTIVE WORKSPACE
          ======================================================================= -->
     <main class="workspace no-print">
+
+        <!-- New GitHub Software Update Available Notification Banner (Auto-shown only when GitHub has a newer version) -->
+        <div id="githubUpdateBanner" class="github-update-banner hidden">
+            <div style="display:flex; align-items:center; gap:9px; min-width:0;">
+                <span class="update-pulse-dot"></span>
+                <div style="font-size:12.5px; color:var(--text-primary); line-height:1.4;">
+                    <strong id="githubUpdateBannerTitle">Đã có phiên bản mới trên GitHub!</strong>
+                    <span style="color:var(--text-secondary);"> — Cập nhật trực tiếp trong 2 giây, giữ nguyên dữ liệu hồ sơ.</span>
+                </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                <button class="btn btn-sm btn-emerald" onclick="openUpdateAppModal(false)">Xem &amp; Cập Nhật</button>
+                <button class="btn btn-sm" style="padding:4px 7px;" onclick="dismissGithubUpdateBanner()" aria-label="Ẩn thông báo">✕</button>
+            </div>
+        </div>
+
+        <!-- Smart Mobile App Download Banner (Auto-shown on iOS/Android browsers when not installed yet) -->
+        <div id="mobileInstallBanner" class="mobile-install-banner mobile-scan-only hide-when-installed hidden">
+            <div class="mobile-install-banner-left">
+                <img src="./icons/icon-192.png" alt="ScanRinPro App">
+                <div style="min-width:0;">
+                    <div style="font-size:12.5px; font-weight:800; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                        Ứng dụng ScanRinPro (iOS &amp; Android)
+                    </div>
+                    <div id="mobileBannerSubtext" style="font-size:11px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                        Tải về máy để quét hàng loạt &amp; xuất PDF Offline 100%
+                    </div>
+                </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                <button class="btn btn-sm btn-emerald" onclick="openDownloadAppModal()">Tải Về</button>
+                <button class="btn btn-sm" style="padding:4px 7px;" onclick="dismissMobileInstallBanner()" aria-label="Ẩn thông báo">✕</button>
+            </div>
+        </div>
 
         <!-- ===================================================================
              MODE 1: TRUNG TÂM HỒ SƠ A4, LÀM SẠCH OMNIFIX, OCR & XỬ LÝ PDF
@@ -1025,14 +1086,14 @@
     </div>
 
     <!-- =======================================================================
-         5. MODAL: MOBILE LIVE AI CAMERA VIEWFINDER (SMARTPHONE ONLY)
+         5. MODAL: MOBILE LIVE AI CAMERA VIEWFINDER (BATCH CONTINUOUS SCAN + TORCH)
          ======================================================================= -->
     <div id="cameraModal" class="modal-backdrop no-print hidden">
-        <div class="modal-dialog" style="max-width:740px;">
+        <div class="modal-dialog" style="max-width:760px;">
             <div class="modal-header">
                 <div>
                     <h3 id="cameraModalTitle">Quét Tài Liệu Di Động — AI Tự Bắt 4 Điểm A4</h3>
-                    <p>Đặt tờ giấy A4 vào khung hình, giữ yên 1 giây để AI tự chụp hoặc bấm nút Chụp ngay</p>
+                    <p>Đặt tờ giấy A4 vào khung hình — Hỗ trợ chụp liên tiếp nhiều trang (Batch Scan) &amp; tự làm phẳng đồng loạt</p>
                 </div>
                 <button class="btn btn-icon-only" onclick="closeCameraModal()" aria-label="Đóng">✕</button>
             </div>
@@ -1040,7 +1101,32 @@
                 <div class="camera-video-wrap">
                     <video id="cameraVideo" autoplay playsinline muted></video>
                     <canvas id="cameraAiOverlay"></canvas>
+                    <div id="cameraShutterFlash" class="camera-shutter-flash"></div>
                     <div id="cameraHudStatus" class="camera-hud-badge">Đang tìm 4 góc trang giấy A4...</div>
+                    <button id="btnCameraTorch" class="camera-torch-btn hidden" onclick="toggleCameraTorch()" title="Bật / tắt đèn Flash chiếu sáng tài liệu">
+                        ⚡ Flash: Tắt
+                    </button>
+                </div>
+
+                <!-- Batch Continuous Capture Tray (Appears when scanning multiple pages in 1 session) -->
+                <div id="cameraBatchTray" class="camera-batch-tray hidden">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <img id="cameraBatchThumb" src="" alt="Trang vừa chụp" class="camera-batch-thumb">
+                        <div>
+                            <div style="font-size:12.5px; font-weight:800; color:var(--text-primary);">
+                                Đã chụp <span id="cameraBatchCount">0</span> trang trong phiên
+                            </div>
+                            <div style="font-size:11px; color:var(--text-muted);">
+                                Tiếp tục đưa trang kế tiếp vào khung hình...
+                            </div>
+                        </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                        <button class="btn btn-sm btn-danger-soft" onclick="undoLastBatchCapture()">↶ Bỏ tờ cuối</button>
+                        <button class="btn btn-sm btn-emerald" style="font-weight:800;" onclick="finishBatchCameraSession()">
+                            ✓ Hoàn tất &amp; Làm phẳng (<span id="cameraBatchDoneCount">0</span>)
+                        </button>
+                    </div>
                 </div>
 
                 <div id="cameraErrorMsg" class="hidden" style="margin-top:12px; padding:12px 14px; border-radius:12px; background:var(--accent-blue-soft); color:var(--text-primary); border:1px solid var(--lg-border-outer); font-size:12.5px; line-height:1.5;"></div>
@@ -1052,17 +1138,22 @@
                             <svg width="14" height="14"><use href="#ico-camera-ai"/></svg>
                             Camera Gốc HD (iOS/Android)
                         </button>
+                        <label id="batchScanSwitchWrap" class="lg-switch-pill" style="padding:4px 9px;">
+                            <input type="checkbox" id="toggleBatchScan" checked>
+                            <span class="lg-switch-track"></span>
+                            <span>Chụp hàng loạt</span>
+                        </label>
                         <label class="lg-switch-pill" style="padding:4px 9px;">
                             <input type="checkbox" id="toggleAutoShutter" checked>
                             <span class="lg-switch-track"></span>
-                            <span>Tự chụp khi bắt 4 góc</span>
+                            <span>Tự chụp 4 góc</span>
                         </label>
                     </div>
                     <div style="display:flex; gap:8px;">
                         <button class="btn" onclick="closeCameraModal()">Đóng</button>
                         <button id="btnCaptureFrame" class="btn btn-primary" style="padding:9px 18px; font-weight:800;" onclick="captureCameraFrame()">
                             <svg width="16" height="16"><use href="#ico-camera-ai"/></svg>
-                            Chụp &amp; Làm Phẳng
+                            Chụp Trang
                         </button>
                     </div>
                 </div>
@@ -1368,15 +1459,184 @@
     </div>
 
     <!-- =======================================================================
+         10B. MODAL: TRUNG TÂM TẢI & CÀI ĐẶT ỨNG DỤNG DI ĐỘNG (iOS & ANDROID)
+         ======================================================================= -->
+    <div id="downloadAppModal" class="modal-backdrop no-print hidden">
+        <div class="modal-dialog" style="max-width:860px;">
+            <div class="modal-header">
+                <div style="display:flex; align-items:center; gap:11px;">
+                    <img src="./icons/icon-192.png" alt="ScanRinPro App" style="width:42px; height:42px; border-radius:11px; box-shadow:var(--shadow-glass);">
+                    <div>
+                        <h3>Tải Ứng Dụng ScanRinPro v4.0 Về Điện Thoại (iOS &amp; Android)</h3>
+                        <p>Quét tài liệu A4 hàng loạt, làm sạch OmniFix AI, OCR 41 ngôn ngữ &amp; Xuất PDF hoạt động 100% Offline</p>
+                    </div>
+                </div>
+                <button class="btn btn-icon-only" onclick="closeDownloadAppModal()" aria-label="Đóng">✕</button>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:14px;">
+                <div class="toolbar-row" style="justify-content:space-between;">
+                    <div class="lg-segmented download-os-tabs">
+                        <button id="btnAppTabAndroid" class="lg-seg-btn active" onclick="switchDownloadAppTab('android')">
+                            🤖 Android (.APK)
+                        </button>
+                        <button id="btnAppTabIos" class="lg-seg-btn" onclick="switchDownloadAppTab('ios')">
+                            🍎 iPhone / iPad (iOS)
+                        </button>
+                    </div>
+                    <span id="detectedOsChip" class="status-chip loaded">Tự nhận diện thiết bị</span>
+                </div>
+
+                <div id="inAppBrowserWarning" class="hidden" style="padding:10px 13px; border-radius:12px; background:rgba(245,158,11,0.14); border:1.5px solid rgba(245,158,11,0.45); font-size:12px; line-height:1.5; color:var(--text-primary);">
+                    <strong>⚠️ Bạn đang mở đường dẫn bên trong ứng dụng Zalo / Messenger:</strong>
+                    Hãy chạm vào biểu tượng <strong>⋯ (3 chấm góc trên bên phải)</strong> và chọn <strong>"Mở bằng trình duyệt" (Safari trên iPhone hoặc Chrome trên Android)</strong> để tải và cài đặt ứng dụng mượt nhất!
+                </div>
+
+                <div class="app-download-grid">
+                    <!-- ANDROID DOWNLOAD PANE -->
+                    <div id="paneDownloadAndroid" class="crop-preview-box app-store-card">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                            <strong style="font-size:14px; color:var(--text-primary);">🤖 Ứng dụng Android (Samsung, Xiaomi, OPPO, Vivo...)</strong>
+                            <span class="status-chip loaded">Android 7.0 – 16</span>
+                        </div>
+                        <p style="font-size:12.5px; color:var(--text-secondary); line-height:1.5;">
+                            Gói cài đặt <strong>.APK chính thức đã ký chứng chỉ bảo mật (v1+v2+v3)</strong>, tích hợp sẵn Engine Offline không cần Internet khi quét và xuất file PDF.
+                        </p>
+
+                        <button id="btnDownloadApkDirect" class="btn btn-xl btn-emerald" style="width:100%;" onclick="downloadAndroidApkNow()">
+                            <svg width="18" height="18"><use href="#ico-download-app"/></svg>
+                            ⬇ TẢI FILE CÀI ĐẶT ANDROID (.APK)
+                        </button>
+
+                        <button id="btnOneTapWebApk" class="btn btn-primary" style="width:100%;" onclick="installOneTapMobileApp()">
+                            ⚡ Cài Nhanh 1-Chạm (Chuẩn Google WebAPK)
+                        </button>
+
+                        <div class="install-steps-box">
+                            <strong>Hướng dẫn cài đặt trên Android (30 giây):</strong>
+                            <ol>
+                                <li>Bấm <strong>Tải File Cài Đặt Android (.APK)</strong> ở trên để tải tệp <code>ScanRinPro.apk</code> về máy.</li>
+                                <li>Chạm mở tệp vừa tải về trên thanh thông báo (nếu máy hỏi quyền cài đặt từ trình duyệt, bấm <strong>Cho phép</strong>).</li>
+                                <li>Bấm <strong>Cài đặt → Mở</strong> để sử dụng ứng dụng độc lập ngoài Màn hình chính.</li>
+                            </ol>
+                        </div>
+                    </div>
+
+                    <!-- iOS (iPHONE / iPAD) DOWNLOAD PANE -->
+                    <div id="paneDownloadIos" class="crop-preview-box app-store-card">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                            <strong style="font-size:14px; color:var(--text-primary);">🍎 Ứng dụng iOS (iPhone &amp; iPad — Toàn Màn Hình)</strong>
+                            <span class="status-chip loaded">iOS / iPadOS 15+</span>
+                        </div>
+                        <p style="font-size:12.5px; color:var(--text-secondary); line-height:1.5;">
+                            Chạy độc lập toàn màn hình <strong>không thanh địa chỉ trình duyệt</strong>, biểu tượng chuẩn Retina, hỗ trợ ảnh <code>.HEIC</code>, Lưu vào Tệp / AirDrop / Zalo và hoạt động Offline 100%.
+                        </p>
+
+                        <button id="btnDownloadIosProfile" class="btn btn-xl btn-primary" style="width:100%;" onclick="installIosAppProfileNow()">
+                            <svg width="18" height="18"><use href="#ico-download-app"/></svg>
+                            ⬇ TẢI GÓI CÀI ĐẶT ỨNG DỤNG iOS
+                        </button>
+
+                        <div class="install-steps-box">
+                            <strong>2 cách cài đặt chuẩn trên iPhone / iPad:</strong>
+                            <ol>
+                                <li><strong>Cách 1 (Tải gói cài đặt ở trên):</strong> Bấm nút tải trên bằng Safari → Bấm <strong>Cho phép</strong> → Mở <strong>Cài đặt (Settings)</strong> iPhone → chọn <strong>Đã tải về hồ sơ (Profile Downloaded)</strong> → bấm <strong>Cài đặt</strong>.</li>
+                                <li><strong>Cách 2 (Cài siêu tốc 2 chạm không cần vào Cài đặt):</strong> Trên Safari iPhone, chạm nút <strong>Chia sẻ (biểu tượng ô vuông có mũi tên lên ⬆️)</strong> ở thanh dưới cùng → chọn <strong>Thêm vào MH chính (Add to Home Screen)</strong> → bấm <strong>Thêm</strong>.</li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- QR CODE FOR DESKTOP USERS TO SCAN & DOWNLOAD ON PHONE -->
+                <div id="downloadAppQrSection" class="crop-preview-box pc-hub-only" style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+                    <div style="flex:1; min-width:220px;">
+                        <strong style="font-size:13.5px; color:var(--text-primary);">📱 Đang xem trên Máy tính? Quét mã QR để tải ngay trên Điện thoại!</strong>
+                        <p style="font-size:12px; color:var(--text-muted); margin-top:4px; line-height:1.5;">
+                            Đưa Camera của <strong>iPhone</strong> hoặc <strong>Điện thoại Android</strong> vào mã QR bên cạnh — hệ thống sẽ tự mở thẳng hộp thoại Tải &amp; Cài Đặt Ứng Dụng phù hợp với dòng máy của bạn.
+                        </p>
+                    </div>
+                    <div id="downloadAppQrBox" style="background:#ffffff; padding:10px; border-radius:14px; box-shadow:var(--shadow-glass);"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+         10C. MODAL: CẬP NHẬT PHẦN MỀM TRỰC TIẾP TỪ GITHUB (IN-APP AUTO-UPDATER)
+         ======================================================================= -->
+    <div id="updateAppModal" class="modal-backdrop no-print hidden">
+        <div class="modal-dialog" style="max-width:640px;">
+            <div class="modal-header">
+                <div style="display:flex; align-items:center; gap:11px;">
+                    <img src="./icons/icon-192.png" alt="ScanRinPro" style="width:40px; height:40px; border-radius:10px; box-shadow:var(--shadow-glass);">
+                    <div>
+                        <h3>Cập Nhật Phần Mềm ScanRinPro Từ GitHub</h3>
+                        <p>Đồng bộ tính năng mới trực tiếp ngay trong ứng dụng — Giữ nguyên 100% dữ liệu Kho hồ sơ</p>
+                    </div>
+                </div>
+                <button class="btn btn-icon-only" onclick="closeUpdateAppModal()" aria-label="Đóng">✕</button>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:13px;">
+                <div class="update-version-strip">
+                    <div class="update-ver-box">
+                        <span class="update-ver-label">Phiên bản đang dùng</span>
+                        <strong id="updCurrentVerText" class="update-ver-num">v4.0.0</strong>
+                    </div>
+                    <div style="font-size:18px; font-weight:800; color:var(--text-muted);">→</div>
+                    <div class="update-ver-box">
+                        <span class="update-ver-label">Mới nhất trên GitHub</span>
+                        <strong id="updLatestVerText" class="update-ver-num" style="color:var(--accent-emerald);">v4.0.0</strong>
+                    </div>
+                    <span id="updStatusBadge" class="status-chip loaded ml-auto">Đang là bản mới nhất</span>
+                </div>
+
+                <div id="updMessageBanner" style="padding:10px 13px; border-radius:11px; background:var(--lg-fill-well); border:1px solid var(--lg-border-outer); font-size:12.5px; font-weight:600; color:var(--text-secondary); line-height:1.5;">
+                    Ứng dụng đang chạy phiên bản mới nhất từ kho lưu trữ GitHub chính thức.
+                </div>
+
+                <div class="crop-preview-box" style="display:flex; flex-direction:column; gap:8px;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                        <strong style="font-size:12.8px; color:var(--text-primary);">Nội dung cập nhật (Changelog):</strong>
+                        <span id="updReleaseDateText" style="font-size:11.5px; color:var(--text-muted); font-weight:600;">2026-12-20</span>
+                    </div>
+                    <ul id="updChangelogList" class="changelog-clean-list"></ul>
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    <button id="btnApplyUpdateNow" class="btn btn-xl btn-emerald hidden" style="width:100%;" onclick="executeInAppUpdateNow()">
+                        ⚡ CẬP NHẬT NGAY TRONG ỨNG DỤNG (2 GIÂY)
+                    </button>
+
+                    <button id="btnUpdateApkPackage" class="btn btn-primary hidden" style="width:100%;" onclick="downloadUpdatedApkFromGithub()">
+                        ⬇ Tải Gói .APK Mới Cài Đè (Android — Giữ Nguyên Dữ Liệu)
+                    </button>
+
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                        <button id="btnManualCheckUpdate" class="btn btn-cyan" onclick="checkGithubUpdateNow(true)">
+                            <svg width="14" height="14"><use href="#ico-refresh-update"/></svg>
+                            <span id="btnManualCheckUpdateLabel">Kiểm Tra Bản Mới Trên GitHub</span>
+                        </button>
+                        <div style="display:flex; gap:8px;">
+                            <button class="btn btn-sm" onclick="forceRefreshCurrentAppCache()" title="Xóa bộ nhớ đệm tạm và làm mới lại mã nguồn ứng dụng">
+                                Làm mới bộ đệm
+                            </button>
+                            <button class="btn" onclick="closeUpdateAppModal()">Đóng</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =======================================================================
          11. BOTTOM STATUS BAR & COPYRIGHT
          ======================================================================= -->
     <footer class="status-bar no-print">
         <div class="status-left">
             <span id="statusDot" class="status-dot"></span>
-            <span id="statusText">Sẵn sàng — OmniFix AI xóa bóng/ngón tay/vết nhăn, OCR 41 ngôn ngữ, Ký số, Mật khẩu PDF &amp; Chuyển đổi Word/Excel.</span>
+            <span id="statusText">Sẵn sàng — Ứng dụng Quét A4 AI Offline, OmniFix 6 lớp, OCR 41 ngôn ngữ, Ký số, Mật khẩu PDF &amp; Tự cập nhật GitHub.</span>
         </div>
         <div class="status-copyright">
-            ScanRinPro v3.0 • copyright by Tiến Phạm - Ban QLDA ĐTXD công trình Nông Nghiệp - Thành Phố Đồng Nai.
+            ScanRinPro v4.0 • copyright by Tiến Phạm - Ban QLDA ĐTXD công trình Nông Nghiệp - Thành Phố Đồng Nai.
         </div>
     </footer>
 
@@ -1384,11 +1644,13 @@
         <span id="toastText">Thông báo</span>
     </div>
 
-    <!-- MODULAR v3.0 ENGINE STACK -->
+    <!-- MODULAR v4.0 ENGINE STACK (WEB + ANDROID APK + iOS APP + GITHUB AUTO-UPDATER) -->
     <script src="./js/vision-ai.js"></script>
     <script src="./js/ocr-translate.js"></script>
     <script src="./js/pdf-toolbox.js"></script>
     <script src="./js/vault-sync.js"></script>
+    <script src="./js/mobile-native.js"></script>
+    <script src="./js/auto-updater.js"></script>
     <script src="./js/app.js"></script>
 </body>
 </html>

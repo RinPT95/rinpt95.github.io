@@ -1,26 +1,31 @@
 /**
- * ScanRinPro v3.0.0 — Main Application Controller
- * [LOCKED & VERIFIED] Adaptive PC Document Hub (No-Webcam) & Smartphone AI Scanner Engine
+ * ScanRinPro v4.0.0 — Main Application Controller (iOS & Android Mobile App + PC Hub Edition)
+ * [LOCKED & VERIFIED] Adaptive Mobile Scanner App (APK / iOS) & PC Document Hub Engine
  *
  * Modules:
- * 1. Adaptive Device Detector (PC Full Studio vs Mobile Liquid Glass App Shell)
- * 2. Multi-Format High-DPI Decoder (JPG, PNG, WebP, iPhone HEIC/HEIF, Multi-Page PDF)
- * 3. Mode 1 (Default): Smart A4 Document Scanner (AI 4-Corner + 3D Non-Distorting Dewarp + 2D Shadow Flatten + 0.05° Text Deskew)
+ * 1. Adaptive Device Detector (PC Full Studio vs Mobile Liquid Glass Native/Standalone App Shell)
+ * 2. Multi-Format High-DPI Offline Decoder (JPG, PNG, WebP, iPhone HEIC/HEIF, Multi-Page PDF, Word/Excel)
+ * 3. Mode 1 (Default): Smart A4 Document Scanner (AI 4-Corner + 3D Non-Distorting Dewarp + OmniFix 6-Layer Cleaning)
  * 4. Mode 2: 2-Sided Document / CCCD 1:1 Millimeter Composer on A4
- * 5. Dual-Path Mobile Camera over HTTP (Live AI Quad Viewfinder + Zero-Block Native OS HD Camera Bridge)
+ * 5. Mobile AI Camera Studio (Batch Continuous Scan + Hardware Torch + Live AI Quad + Native HD Camera Bridge)
  * 6. Touch-Ergonomic 4-Corner Crop Modal (44px Handles + Thumb-Avoiding Crosshair Loupe)
- * 7. Clean Space-Named PDF Exporter (0% '_' underscores) + Mobile Web Share API + Exact 1:1 Print
- * 8. Self-Contained ISO/IEC 18004 SVG QR Code Generator for instant Mobile HTTP LAN access
+ * 7. Clean Space-Named Multi-Format Exporter (0% '_' underscores) via MobileNative Filesystem/Share Bridge
+ * 8. 41-Language OCR, Image Translation, E-Signature, 128-bit PDF Password & Phone <-> PC Cloud Sync
  */
 (function () {
     'use strict';
 
     if (window.pdfjsLib) {
-        pdfjsLib.GlobalWorkerOptions.workerSrc =
-            'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        const useLocalVendor = typeof window !== 'undefined' &&
+            window.location &&
+            window.location.protocol !== 'file:' &&
+            !window.__SCANRINPRO_SINGLEFILE__;
+        pdfjsLib.GlobalWorkerOptions.workerSrc = useLocalVendor
+            ? './vendor/pdf.worker.min.js'
+            : 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
 
-    const APP_VERSION = '3.0.0';
+    const APP_VERSION = '4.0.0';
 
     const PRESETS = {
         cccd_exact:     { w: 85.6,  h: 53.98, rounded: true  },
@@ -93,13 +98,16 @@
         cropTarget: null,
         cropDragIdx: -1,
 
-        // Live AI Camera Context (Smartphone Only)
+        // Live AI Camera & Batch Continuous Scan Context (Smartphone App)
         cameraTarget: 'a4',
         cameraStream: null,
         cameraFacing: 'environment',
         cameraAiTimer: null,
         cameraStableFrames: 0,
-        cameraLastQuad: null
+        cameraLastQuad: null,
+        cameraBatchPages: [],
+        cameraTorchOn: false,
+        cameraCooldownUntil: 0
     };
 
     window.appState = appState;
@@ -109,16 +117,17 @@
        ========================================================================= */
 
     function detectDeviceProfile() {
+        const nativePlat = window.MobileNative ? MobileNative.getNativePlatform() : null;
         const ua = navigator.userAgent || '';
-        const isAndroid = /Android/i.test(ua);
-        const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const isAndroid = nativePlat === 'android' || /Android/i.test(ua);
+        const isIOS = nativePlat === 'ios' || /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         const platform = isIOS ? 'ios' : (isAndroid ? 'android' : 'desktop');
 
         const isNarrowViewport = window.innerWidth <= 860;
         const isCoarseTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 
         let autoLayout = 'desktop';
-        if (platform === 'ios' || platform === 'android' || isNarrowViewport || (isCoarseTouch && window.innerWidth <= 1024)) {
+        if (nativePlat || platform === 'ios' || platform === 'android' || isNarrowViewport || (isCoarseTouch && window.innerWidth <= 1024)) {
             autoLayout = 'mobile';
         }
 
@@ -151,7 +160,7 @@
 
         const badge = document.getElementById('deviceBadgeLabel');
         if (badge) {
-            const mobileLabel = platform === 'ios' ? 'iOS' : (platform === 'android' ? 'Android' : 'Mobile');
+            const mobileLabel = platform === 'ios' ? 'iOS App' : (platform === 'android' ? 'Android App' : 'Mobile');
             if (appState.layoutOverride === 'auto') {
                 badge.textContent = `Tự động: ${effectiveLayout === 'mobile' ? mobileLabel : 'PC Studio'}`;
             } else {
@@ -160,6 +169,9 @@
         }
 
         syncMobileDualPaneVisibility();
+        if (typeof syncMobileAppInstallUI === 'function') {
+            syncMobileAppInstallUI();
+        }
     }
 
     function cycleLayoutMode() {
@@ -177,6 +189,7 @@
         appState.theme = appState.theme === 'light' ? 'dark' : 'light';
         document.documentElement.setAttribute('data-theme', appState.theme);
         try { localStorage.setItem('scanrinpro_theme', appState.theme); } catch (_) {}
+        if (window.MobileNative) MobileNative.syncNativeStatusBar(appState.theme);
         showToast(appState.theme === 'dark' ? 'Đã bật giao diện Dark Liquid Glass' : 'Đã bật giao diện Crystal Light Glass');
     }
 
@@ -1434,10 +1447,60 @@
         }
     }
 
+    function syncCameraBatchTrayUI() {
+        const tray = document.getElementById('cameraBatchTray');
+        if (!tray) return;
+        const count = appState.cameraBatchPages.length;
+        tray.classList.toggle('hidden', count === 0);
+        if (count > 0) {
+            const last = appState.cameraBatchPages[count - 1];
+            const thumb = document.getElementById('cameraBatchThumb');
+            const c1 = document.getElementById('cameraBatchCount');
+            const c2 = document.getElementById('cameraBatchDoneCount');
+            if (thumb && last.thumbUrl) thumb.src = last.thumbUrl;
+            if (c1) c1.textContent = String(count);
+            if (c2) c2.textContent = String(count);
+        }
+    }
+
+    function triggerShutterVisualAndHaptic() {
+        if (window.MobileNative) MobileNative.triggerHapticFeedback('success');
+        const flash = document.getElementById('cameraShutterFlash');
+        if (flash) {
+            flash.classList.add('flash-on');
+            setTimeout(() => flash.classList.remove('flash-on'), 120);
+        }
+    }
+
+    async function toggleCameraTorch() {
+        const btn = document.getElementById('btnCameraTorch');
+        const track = appState.cameraStream?.getVideoTracks?.()[0];
+        if (!track || typeof track.applyConstraints !== 'function') return;
+        const next = !appState.cameraTorchOn;
+        try {
+            await track.applyConstraints({ advanced: [{ torch: next }] });
+            appState.cameraTorchOn = next;
+            if (btn) {
+                btn.classList.toggle('torch-active', next);
+                btn.textContent = next ? '⚡ Flash: Bật' : '⚡ Flash: Tắt';
+            }
+            if (window.MobileNative) MobileNative.triggerHapticFeedback('light');
+        } catch (_) {
+            showToast('Ống kính hiện tại không hỗ trợ bật đèn Flash liên tục.');
+        }
+    }
+
     async function openCameraModal(target) {
         appState.cameraTarget = target;
         appState.cameraStableFrames = 0;
         appState.cameraLastQuad = null;
+        appState.cameraBatchPages = [];
+        appState.cameraTorchOn = false;
+        appState.cameraCooldownUntil = 0;
+
+        const batchWrap = document.getElementById('batchScanSwitchWrap');
+        if (batchWrap) batchWrap.classList.toggle('hidden', target !== 'a4');
+        syncCameraBatchTrayUI();
 
         const label = target === 'a4' ? 'Trang Tài Liệu A4' : (target === 'front' ? 'Mặt Trước' : 'Mặt Sau');
         document.getElementById('cameraModalTitle').textContent = `Quét Camera AI — ${label}`;
@@ -1450,13 +1513,20 @@
         const errBox = document.getElementById('cameraErrorMsg');
         const captureBtn = document.getElementById('btnCaptureFrame');
         const hud = document.getElementById('cameraHudStatus');
+        const torchBtn = document.getElementById('btnCameraTorch');
         errBox.classList.add('hidden');
         captureBtn.disabled = false;
+        appState.cameraTorchOn = false;
+        if (torchBtn) {
+            torchBtn.classList.add('hidden');
+            torchBtn.classList.remove('torch-active');
+            torchBtn.textContent = '⚡ Flash: Tắt';
+        }
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             errBox.innerHTML =
                 '<strong>Chế độ HTTP mạng LAN:</strong> Trình duyệt khóa luồng Video trực tiếp trên địa chỉ không có HTTPS. ' +
-                'Hãy bấm nút <strong>"Mở Camera Gốc HD (iOS/Android)"</strong> bên dưới để chụp nét tối đa và AI tự bắt 4 góc A4 ngay!';
+                'Hãy bấm nút <strong>"Camera Gốc HD (iOS/Android)"</strong> bên dưới để chụp nét tối đa và AI tự bắt 4 góc A4 ngay!';
             errBox.classList.remove('hidden');
             captureBtn.disabled = true;
             if (hud) hud.textContent = 'Sẵn sàng chụp qua Camera gốc HD';
@@ -1475,10 +1545,22 @@
             appState.cameraStream = stream;
             const video = document.getElementById('cameraVideo');
             video.srcObject = stream;
+
+            // Detect hardware Flash/Torch capability on rear smartphone camera
+            setTimeout(() => {
+                try {
+                    const track = stream.getVideoTracks()[0];
+                    const caps = track && typeof track.getCapabilities === 'function' ? track.getCapabilities() : null;
+                    if (caps && caps.torch && torchBtn) {
+                        torchBtn.classList.remove('hidden');
+                    }
+                } catch (_) {}
+            }, 320);
+
             startLiveAiQuadLoop();
         } catch (_) {
             errBox.innerHTML =
-                'Không mở được luồng Webcam trực tiếp. Trên điện thoại, hãy bấm <strong>"Mở Camera Gốc HD (iOS/Android)"</strong> để chụp trực tiếp!';
+                'Không mở được luồng Camera trực tiếp. Hãy cấp quyền Camera cho ứng dụng hoặc bấm <strong>"Camera Gốc HD (iOS/Android)"</strong> để chụp trực tiếp!';
             errBox.classList.remove('hidden');
             captureBtn.disabled = true;
         }
@@ -1498,6 +1580,14 @@
             overlay.height = video.clientHeight || video.videoHeight;
             const octx = overlay.getContext('2d');
             octx.clearRect(0, 0, overlay.width, overlay.height);
+
+            // Sheet-swap cooldown after Batch Auto-Shutter so user has 2.2s to place next page
+            if (Date.now() < appState.cameraCooldownUntil) {
+                if (hud) {
+                    hud.textContent = `✓ Đã chụp trang ${appState.cameraBatchPages.length} — Đưa tờ tiếp theo vào khung...`;
+                }
+                return;
+            }
 
             // Sample downscaled video frame for 60fps smooth real-time AI quad tracking
             const pw = 320;
@@ -1562,6 +1652,9 @@
 
                 if (delta < 7.5 && res.confidence >= 0.62) {
                     appState.cameraStableFrames++;
+                    if (appState.cameraStableFrames === 2 && window.MobileNative) {
+                        MobileNative.triggerHapticFeedback('light');
+                    }
                     if (hud) hud.textContent = `✓ Đã khóa 4 điểm A4 (${Math.min(100, appState.cameraStableFrames * 25)}%) — Giữ yên...`;
                     const autoShutter = document.getElementById('toggleAutoShutter')?.checked;
                     if (autoShutter && appState.cameraStableFrames >= 4) {
@@ -1583,6 +1676,7 @@
     function stopCameraStream() {
         clearInterval(appState.cameraAiTimer);
         appState.cameraAiTimer = null;
+        appState.cameraTorchOn = false;
         if (appState.cameraStream) {
             appState.cameraStream.getTracks().forEach(t => t.stop());
             appState.cameraStream = null;
@@ -1594,7 +1688,44 @@
         await startCameraStream();
     }
 
+    function undoLastBatchCapture() {
+        if (!appState.cameraBatchPages.length) return;
+        appState.cameraBatchPages.pop();
+        syncCameraBatchTrayUI();
+        if (window.MobileNative) MobileNative.triggerHapticFeedback('light');
+        showToast(`Đã bỏ tờ vừa chụp (Còn ${appState.cameraBatchPages.length} trang)`);
+    }
+
+    function commitBatchCapturedPages() {
+        const items = appState.cameraBatchPages.splice(0, appState.cameraBatchPages.length);
+        if (!items.length) return 0;
+        if (appState.mode !== 'a4') switchAppMode('a4');
+        for (const item of items) {
+            addA4ScannedPage(item.canvas, `Trang A4 Camera ${appState.multiPages.length + 1}`, false);
+        }
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+        return items.length;
+    }
+
+    function finishBatchCameraSession() {
+        const count = commitBatchCapturedPages();
+        stopCameraStream();
+        syncCameraBatchTrayUI();
+        document.getElementById('cameraModal').classList.add('hidden');
+        if (count > 0) {
+            if (window.MobileNative) MobileNative.triggerHapticFeedback('success');
+            setStatus(`AI đã quét, bắt 4 góc & làm phẳng đồng loạt ${count} trang A4 thành công.`);
+            showToast(`Đã quét & làm phẳng ${count} trang A4!`);
+        }
+    }
+
     function closeCameraModal() {
+        // Safely commit any already-captured batch pages so user work is never lost on close
+        if (appState.cameraBatchPages && appState.cameraBatchPages.length > 0) {
+            finishBatchCameraSession();
+            return;
+        }
         stopCameraStream();
         document.getElementById('cameraModal').classList.add('hidden');
     }
@@ -1608,8 +1739,32 @@
         c.height = video.videoHeight;
         c.getContext('2d').drawImage(video, 0, 0);
 
+        triggerShutterVisualAndHaptic();
+
         const target = appState.cameraTarget;
-        closeCameraModal();
+        const isBatchMode = target === 'a4' && Boolean(document.getElementById('toggleBatchScan')?.checked);
+
+        if (isBatchMode) {
+            const tw = 120;
+            const th = Math.max(80, Math.round((c.height / c.width) * tw));
+            const thumbCanvas = document.createElement('canvas');
+            thumbCanvas.width = tw;
+            thumbCanvas.height = th;
+            thumbCanvas.getContext('2d').drawImage(c, 0, 0, tw, th);
+
+            appState.cameraBatchPages.push({
+                canvas: c,
+                thumbUrl: thumbCanvas.toDataURL('image/jpeg', 0.72)
+            });
+            appState.cameraCooldownUntil = Date.now() + 2200;
+            appState.cameraStableFrames = 0;
+            syncCameraBatchTrayUI();
+            showToast(`Đã chụp trang ${appState.cameraBatchPages.length} — Đưa trang kế tiếp vào!`);
+            return;
+        }
+
+        stopCameraStream();
+        document.getElementById('cameraModal').classList.add('hidden');
 
         if (target === 'a4') {
             if (appState.mode !== 'a4') switchAppMode('a4');
@@ -1969,8 +2124,13 @@
     }
 
     function downloadPdfBlobCleanName(doc, cleanFilename) {
-        // Explicit Blob + <a download> guarantees clean space-separated filename (0% underscores) on PC, Android & iOS
+        // Explicit Blob + MobileNative OS bridge guarantees clean space-separated filename (0% underscores) on APK, iOS & Web
         const blob = doc.output('blob');
+        if (window.MobileNative) {
+            MobileNative.triggerHapticFeedback('success');
+            MobileNative.saveOrShareBlobClean(blob, cleanFilename, 'application/pdf', false);
+            return;
+        }
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -1983,6 +2143,15 @@
 
     async function shareOrDownloadPdfBlob(doc, cleanFilename) {
         const blob = doc.output('blob');
+        if (window.MobileNative) {
+            const res = await MobileNative.saveOrShareBlobClean(blob, cleanFilename, 'application/pdf', true);
+            if (res !== 'aborted') {
+                MobileNative.triggerHapticFeedback('success');
+                setStatus(`Đã lưu / chia sẻ tệp PDF: ${cleanFilename}`);
+                showToast(`Đã chia sẻ: ${cleanFilename}`);
+            }
+            return;
+        }
         if (navigator.share && navigator.canShare && typeof File !== 'undefined') {
             try {
                 const file = new File([blob], cleanFilename, { type: 'application/pdf' });
@@ -2582,6 +2751,10 @@
 
     function downloadBlobCleanName(blob, cleanFilename) {
         const safeName = String(cleanFilename || 'Tai lieu scan A4').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+        if (window.MobileNative) {
+            MobileNative.saveOrShareBlobClean(blob, safeName, blob?.type || 'application/octet-stream', false);
+            return;
+        }
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -3654,6 +3827,353 @@
     }
 
     /* =========================================================================
+       11C. v4.0 MOBILE APP DOWNLOAD CENTER, INSTALL BANNER & HARDWARE BACK KEY
+       ========================================================================= */
+
+    function closeTopActiveOverlay() {
+        const modalClosePairs = [
+            ['cropModal', closeCropModal],
+            ['cameraModal', closeCameraModal],
+            ['eraserModal', closeEraserModal],
+            ['ocrModal', closeOcrModal],
+            ['signModal', closeSignatureModal],
+            ['vaultSyncModal', closeVaultSyncModal],
+            ['downloadAppModal', closeDownloadAppModal],
+            ['updateAppModal', closeUpdateAppModal],
+            ['qrModal', closeQrConnectModal]
+        ];
+        for (const [id, closeFn] of modalClosePairs) {
+            const el = document.getElementById(id);
+            if (el && !el.classList.contains('hidden')) {
+                closeFn();
+                return true;
+            }
+        }
+        const sheet = document.getElementById('a4InspectorSheet');
+        if (sheet && sheet.classList.contains('sheet-open')) {
+            toggleMobileInspectorSheet(false);
+            return true;
+        }
+        return false;
+    }
+
+    function syncMobileAppInstallUI() {
+        const info = window.MobileNative
+            ? MobileNative.getMobilePlatformInfo()
+            : { os: appState.device.platform, isStandalone: false };
+
+        document.documentElement.setAttribute('data-standalone', info.isStandalone ? 'true' : 'false');
+
+        const banner = document.getElementById('mobileInstallBanner');
+        const sub = document.getElementById('mobileBannerSubtext');
+        if (!banner) return;
+
+        let dismissed = false;
+        try { dismissed = sessionStorage.getItem('srp_banner_dismissed') === '1'; } catch (_) {}
+
+        if (appState.device.effectiveLayout === 'mobile' && !info.isStandalone && !dismissed) {
+            banner.classList.remove('hidden');
+            if (sub) {
+                sub.textContent = info.os === 'ios'
+                    ? 'Cài ứng dụng toàn màn hình trên iPhone / iPad (Offline 100%)'
+                    : 'Tải file cài đặt Android (.APK) hoặc cài nhanh 1-chạm Offline';
+            }
+        } else {
+            banner.classList.add('hidden');
+        }
+    }
+
+    function dismissMobileInstallBanner() {
+        try { sessionStorage.setItem('srp_banner_dismissed', '1'); } catch (_) {}
+        document.getElementById('mobileInstallBanner')?.classList.add('hidden');
+    }
+
+    function switchDownloadAppTab(tab) {
+        const isAndroid = tab !== 'ios';
+        document.getElementById('btnAppTabAndroid')?.classList.toggle('active', isAndroid);
+        document.getElementById('btnAppTabIos')?.classList.toggle('active', !isAndroid);
+        document.getElementById('paneDownloadAndroid')?.classList.toggle('mobile-tab-hidden', !isAndroid);
+        document.getElementById('paneDownloadIos')?.classList.toggle('mobile-tab-hidden', isAndroid);
+    }
+
+    function openDownloadAppModal(preferredTab) {
+        const info = window.MobileNative
+            ? MobileNative.getMobilePlatformInfo()
+            : { os: appState.device.platform, canOneTapPwaInstall: false, publicAppUrl: 'https://rinpt95.github.io' };
+
+        const autoTab = preferredTab || (info.os === 'ios' ? 'ios' : 'android');
+        switchDownloadAppTab(autoTab);
+
+        const chip = document.getElementById('detectedOsChip');
+        if (chip) {
+            chip.textContent = info.os === 'ios'
+                ? '🍎 Đã nhận diện: iPhone / iPad (iOS)'
+                : (info.os === 'android' ? '🤖 Đã nhận diện: Điện thoại Android' : '💻 Máy tính PC — Quét QR tải App');
+        }
+
+        const qrBox = document.getElementById('downloadAppQrBox');
+        if (qrBox) {
+            const base = (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+                ? `${window.location.origin}${window.location.pathname}`
+                : info.publicAppUrl;
+            const targetUrl = `${base.replace(/\/index\.html$/i, '/')}?download=app`;
+            qrBox.innerHTML = renderQrSvgHtml(targetUrl);
+        }
+
+        const warnEl = document.getElementById('inAppBrowserWarning');
+        if (warnEl) {
+            warnEl.classList.toggle('hidden', !info.isInAppWebView);
+        }
+
+        document.getElementById('downloadAppModal')?.classList.remove('hidden');
+    }
+
+    function closeDownloadAppModal() {
+        document.getElementById('downloadAppModal')?.classList.add('hidden');
+    }
+
+    function downloadAndroidApkNow() {
+        if (window.MobileNative) {
+            MobileNative.triggerHapticFeedback('light');
+            MobileNative.triggerAndroidApkDownload();
+        }
+        setStatus('Đang tải bộ cài đặt ứng dụng Android (ScanRinPro.apk)...');
+        showToast('Đang tải ScanRinPro.apk — Mở tệp vừa tải để cài đặt!');
+    }
+
+    async function installOneTapMobileApp() {
+        if (window.MobileNative) {
+            const accepted = await MobileNative.triggerOneTapPwaInstall();
+            if (accepted) {
+                closeDownloadAppModal();
+                showToast('Đã cài đặt ứng dụng ScanRinPro ra Màn hình chính!');
+                return;
+            }
+            const info = MobileNative.getMobilePlatformInfo();
+            if (info.os === 'android') {
+                downloadAndroidApkNow();
+                return;
+            }
+            if (info.os === 'ios') {
+                switchDownloadAppTab('ios');
+                showToast('Trên iPhone/iPad: Bấm Tải Gói Cài Đặt iOS hoặc chọn Chia sẻ -> Thêm vào MH chính!');
+                return;
+            }
+        }
+        showToast('Trên trình duyệt hiện tại: Hãy bấm Tải File Cài Đặt Android (.APK) hoặc quét QR bằng điện thoại!');
+    }
+
+    function installIosAppProfileNow() {
+        if (window.MobileNative) {
+            MobileNative.triggerHapticFeedback('light');
+            MobileNative.triggerIosProfileInstall();
+        }
+        setStatus('Đang tải gói cài đặt ứng dụng iOS — Bấm Cho phép rồi mở Cài đặt iPhone -> Đã tải về hồ sơ.');
+        showToast('Bấm "Cho phép" rồi mở Cài đặt iPhone → Đã tải về hồ sơ → Cài đặt!');
+    }
+
+    /* =========================================================================
+       11D. v4.0 IN-APP GITHUB AUTO-UPDATER UI CONTROLLER
+       ========================================================================= */
+
+    const _localDefaultReleaseDate = '2026-12-20';
+    const _localDefaultChangelog = [
+        'Chuyển đổi hoàn chỉnh sang Ứng dụng tải về trên iOS (.mobileconfig / Fullscreen App / Xcode) và Android (.APK đã ký chứng chỉ bảo mật v2+v3).',
+        'Đóng gói nội bộ toàn bộ thư viện xử lý PDF & ảnh iPhone (.HEIC) giúp quét tài liệu, làm sạch OmniFix, ký số và xuất PDF hoạt động 100% Offline không cần mạng.',
+        'Bổ sung chế độ Quét Hàng Loạt Liên Tục (Batch Scan), bật/tắt Đèn Flash chiếu sáng, Rung phản hồi xúc giác (Haptics) và hỗ trợ nút Back vật lý trên Android.',
+        'Nâng cấp Cầu nối lưu & chia sẻ tệp gốc (Native Filesystem & Share Sheet) tương thích trực tiếp với ứng dụng Tệp iOS, Zalo, AirDrop và bộ nhớ Android (tên file sạch 0% dấu gạch dưới _).',
+        'Tích hợp Hệ thống Tự động kiểm tra & Cập nhật phần mềm trực tiếp từ GitHub ngay bên trong ứng dụng (giữ nguyên 100% dữ liệu Kho hồ sơ).'
+    ];
+    let _githubBannerDismissed = false;
+
+    function renderUpdateChangelogItems(items, releaseDate) {
+        const listEl = document.getElementById('updChangelogList');
+        const dateEl = document.getElementById('updReleaseDateText');
+        if (dateEl) dateEl.textContent = releaseDate || _localDefaultReleaseDate;
+        if (!listEl) return;
+        const safeList = Array.isArray(items) && items.length ? items : _localDefaultChangelog;
+        listEl.innerHTML = safeList.map((line) => `<li>${escapeHtml(String(line || ''))}</li>`).join('');
+    }
+
+    function applyUpdateCheckResultToUI(res) {
+        const curEl = document.getElementById('updCurrentVerText');
+        const latEl = document.getElementById('updLatestVerText');
+        const badgeEl = document.getElementById('updStatusBadge');
+        const msgEl = document.getElementById('updMessageBanner');
+        const chipBtn = document.getElementById('btnVersionUpdateChip');
+        const chipDot = document.getElementById('updateChipDot');
+        const hdrDot = document.getElementById('updateHeaderBtnDot');
+        const hdrLbl = document.getElementById('updateHeaderBtnLabel');
+        const bannerEl = document.getElementById('githubUpdateBanner');
+        const bannerTitle = document.getElementById('githubUpdateBannerTitle');
+        const btnApply = document.getElementById('btnApplyUpdateNow');
+        const btnApk = document.getElementById('btnUpdateApkPackage');
+
+        const hasUpd = Boolean(res && res.ok && res.hasUpdate);
+        const latestVer = (res && res.latestVersion) ? res.latestVersion : APP_VERSION;
+
+        if (curEl) curEl.textContent = `v${APP_VERSION}`;
+        if (latEl) latEl.textContent = `v${latestVer}`;
+
+        if (badgeEl) {
+            if (!res || !res.ok) {
+                badgeEl.textContent = 'Chế độ Offline';
+            } else if (hasUpd) {
+                badgeEl.textContent = `Có bản mới v${latestVer}`;
+            } else {
+                badgeEl.textContent = 'Đang là bản mới nhất';
+            }
+        }
+
+        if (msgEl) {
+            if (!res || !res.ok) {
+                msgEl.textContent = res?.error || 'Thiết bị đang ngoại tuyến. Mọi tính năng quét, làm sạch OmniFix và xuất PDF vẫn hoạt động Offline 100%.';
+                msgEl.style.borderColor = 'var(--lg-border-outer)';
+            } else if (hasUpd) {
+                msgEl.textContent = `🎉 Đã phát hiện bản cập nhật mới ScanRinPro v${latestVer} trên GitHub! Bấm nút bên dưới để nâng cấp trực tiếp trong 2 giây (giữ nguyên 100% tài liệu trong Kho hồ sơ).`;
+                msgEl.style.borderColor = 'rgba(16, 185, 129, 0.55)';
+            } else {
+                msgEl.textContent = `✓ Ứng dụng ScanRinPro v${APP_VERSION} đang ở phiên bản mới nhất từ kho lưu trữ GitHub chính thức.`;
+                msgEl.style.borderColor = 'var(--lg-border-outer)';
+            }
+        }
+
+        renderUpdateChangelogItems(
+            res?.remote?.changelog || _localDefaultChangelog,
+            res?.remote?.releasedAt || _localDefaultReleaseDate
+        );
+
+        chipBtn?.classList.toggle('has-update', hasUpd);
+        chipDot?.classList.toggle('hidden', !hasUpd);
+        hdrDot?.classList.toggle('hidden', !hasUpd);
+        if (hdrLbl) hdrLbl.textContent = hasUpd ? 'Cập nhật (Mới)' : 'Cập nhật';
+
+        if (bannerEl) {
+            if (hasUpd && !_githubBannerDismissed) {
+                if (bannerTitle) {
+                    bannerTitle.textContent = `Đã có phiên bản mới ScanRinPro v${latestVer} trên GitHub!`;
+                }
+                bannerEl.classList.remove('hidden');
+            } else {
+                bannerEl.classList.add('hidden');
+            }
+        }
+
+        if (btnApply) {
+            btnApply.classList.toggle('hidden', !hasUpd);
+            if (hasUpd) {
+                btnApply.textContent = `⚡ CẬP NHẬT NGAY LÊN BẢN v${latestVer} (2 GIÂY)`;
+            }
+        }
+
+        const isAndroidDevice = appState.device.platform === 'android' ||
+            Boolean(window.MobileNative && MobileNative.isNativeCapacitor());
+        if (btnApk) {
+            btnApk.classList.toggle('hidden', !(hasUpd && isAndroidDevice));
+        }
+    }
+
+    function openUpdateAppModal(forceManualCheck = false) {
+        const cached = window.AutoUpdater ? AutoUpdater.getLastUpdateCheck() : null;
+        if (cached) {
+            applyUpdateCheckResultToUI(cached);
+        } else {
+            renderUpdateChangelogItems(_localDefaultChangelog, _localDefaultReleaseDate);
+        }
+        document.getElementById('updateAppModal')?.classList.remove('hidden');
+
+        if (forceManualCheck || !cached) {
+            checkGithubUpdateNow(Boolean(forceManualCheck)).catch(() => {});
+        }
+    }
+
+    function closeUpdateAppModal() {
+        document.getElementById('updateAppModal')?.classList.add('hidden');
+    }
+
+    function dismissGithubUpdateBanner() {
+        _githubBannerDismissed = true;
+        document.getElementById('githubUpdateBanner')?.classList.add('hidden');
+    }
+
+    async function checkGithubUpdateNow(isManual = true) {
+        if (!window.AutoUpdater) return null;
+        const btnCheck = document.getElementById('btnManualCheckUpdate');
+        const btnLbl = document.getElementById('btnManualCheckUpdateLabel');
+        if (isManual && btnCheck) {
+            btnCheck.disabled = true;
+            if (btnLbl) btnLbl.textContent = 'Đang kiểm tra GitHub...';
+        }
+        try {
+            const res = await AutoUpdater.checkForGithubUpdate(APP_VERSION, {
+                includeGithubApi: Boolean(isManual)
+            });
+            applyUpdateCheckResultToUI(res);
+            if (isManual) {
+                if (!res || !res.ok) {
+                    showToast(res?.error || 'Không kết nối được GitHub lúc này.');
+                } else if (res.hasUpdate) {
+                    showToast(`🎉 Đã tìm thấy phiên bản mới v${res.latestVersion} trên GitHub!`);
+                } else {
+                    showToast(`✓ Bạn đang dùng phiên bản mới nhất (v${APP_VERSION})!`);
+                }
+            }
+            return res;
+        } finally {
+            if (isManual && btnCheck) {
+                btnCheck.disabled = false;
+                if (btnLbl) btnLbl.textContent = 'Kiểm Tra Bản Mới Trên GitHub';
+            }
+        }
+    }
+
+    async function simulateGithubUpdatePreview(mockVer = '4.1.0') {
+        if (!window.AutoUpdater) return null;
+        _githubBannerDismissed = false;
+        const res = await AutoUpdater.checkForGithubUpdate(APP_VERSION, {
+            mockRemoteManifest: {
+                version: mockVer,
+                releasedAt: '2026-12-21',
+                changelog: [
+                    'Nâng cấp tốc độ nhận diện 4 góc trang giấy A4 AI và làm sạch nền OmniFix thế hệ mới.',
+                    'Đồng bộ trực tiếp bản phát hành mới từ GitHub ngay trong ứng dụng chỉ với 1 chạm (giữ nguyên 100% Kho hồ sơ).'
+                ]
+            }
+        });
+        applyUpdateCheckResultToUI(res);
+        return res;
+    }
+
+    async function executeInAppUpdateNow() {
+        if (window.MobileNative) MobileNative.triggerHapticFeedback('medium');
+        const target = window.AutoUpdater ? AutoUpdater.getLastUpdateCheck()?.remote : null;
+        setStatus('Đang tải bản cập nhật mới từ GitHub & làm mới ứng dụng (giữ nguyên dữ liệu Kho hồ sơ)...');
+        showToast('⚡ Đang cập nhật phần mềm lên phiên bản mới nhất từ GitHub...');
+        if (window.AutoUpdater) {
+            await AutoUpdater.applyInAppWebOrOtaUpdate(target);
+        }
+    }
+
+    function downloadUpdatedApkFromGithub() {
+        if (window.MobileNative) MobileNative.triggerHapticFeedback('light');
+        const target = window.AutoUpdater ? AutoUpdater.getLastUpdateCheck()?.remote : null;
+        if (window.AutoUpdater) {
+            AutoUpdater.triggerApkInPlaceUpgrade(target);
+        }
+        setStatus('Đang tải gói cài đặt ScanRinPro.apk mới nhất từ GitHub để cài đè giữ nguyên dữ liệu...');
+        showToast('Đang tải ScanRinPro.apk bản mới — Mở tệp vừa tải để cài đè nâng cấp!');
+    }
+
+    async function forceRefreshCurrentAppCache() {
+        showToast('Đang làm mới bộ nhớ đệm mã nguồn ứng dụng...');
+        if (window.AutoUpdater) {
+            await AutoUpdater.applyInAppWebOrOtaUpdate({ version: APP_VERSION });
+        } else {
+            window.location.reload();
+        }
+    }
+
+    /* =========================================================================
        12. KEYBOARD SHORTCUTS, SERVICE WORKER & BOOTSTRAP
        ========================================================================= */
 
@@ -3667,14 +4187,7 @@
                 prepareMultiModePrintArea();
             }
         } else if (e.key === 'Escape') {
-            closeCropModal();
-            closeCameraModal();
-            closeQrConnectModal();
-            closeEraserModal();
-            closeOcrModal();
-            closeSignatureModal();
-            closeVaultSyncModal();
-            toggleMobileInspectorSheet(false);
+            closeTopActiveOverlay();
         }
     });
 
@@ -3692,6 +4205,12 @@
             if (appState.layoutOverride === 'auto') detectDeviceProfile();
         });
 
+        if (window.MobileNative) {
+            MobileNative.syncNativeStatusBar(appState.theme);
+            MobileNative.bindInstallPromptListeners(() => syncMobileAppInstallUI());
+            MobileNative.registerHardwareBackHandler(closeTopActiveOverlay);
+        }
+
         setupA4Dropzone();
         setupStageDragDrop('front');
         setupStageDragDrop('back');
@@ -3701,6 +4220,7 @@
         setupEraserCanvasEvents();
         setupSignaturePadEvents();
         initOcrAndTranslateSelects();
+        renderUpdateChangelogItems(_localDefaultChangelog, _localDefaultReleaseDate);
 
         // Sanitize filename underscores on blur as well as live preview
         ['mpPdfFilename', 'dualPdfFilename'].forEach(id => {
@@ -3713,19 +4233,59 @@
         renderMultiPagesGrid();
         renderA4PreviewAndPrintDom();
 
-        // Auto-open Phone -> PC Sync receiver if URL carries ?sync=123456
+        let hasPreviewUpdateParam = false;
+
+        // Handle URL actions: ?sync=123456, ?download=app, ?updated=..., ?preview_update=..., ?action=scan_a4, ?action=dual_card
         try {
-            const syncParam = new URLSearchParams(window.location.search).get('sync');
+            const params = new URLSearchParams(window.location.search);
+            const syncParam = params.get('sync');
+            const actionParam = params.get('action');
+            const downloadParam = params.get('download');
+            const updatedParam = params.get('updated');
+            const previewUpdParam = params.get('preview_update');
+
+            if (updatedParam) {
+                const cleanVer = String(updatedParam).replace(/[^0-9.a-zA-Z_-]/g, '').slice(0, 20);
+                setTimeout(() => {
+                    showToast(`✓ Đã cập nhật phần mềm lên phiên bản v${cleanVer || APP_VERSION} thành công!`);
+                }, 280);
+                try {
+                    const cleanUrl = new URL(window.location.href);
+                    cleanUrl.searchParams.delete('updated');
+                    window.history.replaceState({}, document.title, cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+                } catch (_) {}
+            }
+
+            if (previewUpdParam && /^\d+\.\d+\.\d+$/.test(previewUpdParam.trim())) {
+                hasPreviewUpdateParam = true;
+                simulateGithubUpdatePreview(previewUpdParam.trim()).catch(() => {});
+            }
+
             if (syncParam && /^\d{6}$/.test(syncParam.trim())) {
                 openVaultSyncModal('sync');
                 const inp = document.getElementById('syncReceiveCodeInput');
                 if (inp) inp.value = syncParam.trim();
                 setTimeout(() => connectAndReceiveCloudSync(), 350);
+            } else if (downloadParam === 'app') {
+                setTimeout(() => openDownloadAppModal(), 180);
+            } else if (actionParam === 'dual_card') {
+                switchAppMode('dual');
+            } else if (actionParam === 'scan_a4' && appState.device.effectiveLayout === 'mobile') {
+                setTimeout(() => triggerSmartCamera('a4'), 250);
             }
         } catch (_) {}
 
-        if ('serviceWorker' in navigator && window.isSecureContext) {
+        // Register Offline Service Worker on Web/PWA (skip inside Native Capacitor APK/IPA where assets are already local)
+        const isNativeBundle = window.MobileNative && MobileNative.isNativeCapacitor();
+        if (!isNativeBundle && 'serviceWorker' in navigator && window.isSecureContext) {
             navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
+
+        // Silent non-blocking GitHub update check 1.5s after startup
+        if (!hasPreviewUpdateParam) {
+            setTimeout(() => {
+                checkGithubUpdateNow(false).catch(() => {});
+            }, 1500);
         }
     });
 
@@ -3786,6 +4346,9 @@
         openNativeHdCameraFromModal,
         openCameraModal,
         switchCameraFacing,
+        toggleCameraTorch,
+        undoLastBatchCapture,
+        finishBatchCameraSession,
         closeCameraModal,
         captureCameraFrame,
         openCropModal,
@@ -3843,6 +4406,24 @@
         startCloudSyncSendSession,
         connectAndReceiveCloudSync,
         exportCloudBackupFile,
-        handleImportCloudPackage
+        handleImportCloudPackage,
+        // v4.0 Mobile App Extensions (iOS & Android)
+        openDownloadAppModal,
+        closeDownloadAppModal,
+        switchDownloadAppTab,
+        downloadAndroidApkNow,
+        installOneTapMobileApp,
+        installIosAppProfileNow,
+        dismissMobileInstallBanner,
+        closeTopActiveOverlay,
+        // v4.0 In-App GitHub Auto-Updater
+        openUpdateAppModal,
+        closeUpdateAppModal,
+        checkGithubUpdateNow,
+        executeInAppUpdateNow,
+        downloadUpdatedApkFromGithub,
+        forceRefreshCurrentAppCache,
+        dismissGithubUpdateBanner,
+        simulateGithubUpdatePreview
     });
 })();
