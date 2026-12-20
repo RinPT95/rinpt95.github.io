@@ -68,6 +68,17 @@
             ? raw.changelog.map((s) => String(s || '').trim()).filter(Boolean)
             : [];
 
+        const history = Array.isArray(raw.history)
+            ? raw.history
+                .filter((h) => h && h.version && Array.isArray(h.items))
+                .map((h) => ({
+                    version: parseSemver(h.version).clean,
+                    releasedAt: String(h.releasedAt || '').slice(0, 10),
+                    items: h.items.map((s) => String(s || '').trim()).filter(Boolean)
+                }))
+                .filter((h) => h.items.length > 0)
+            : [];
+
         return {
             version: sem.clean,
             versionCode: Number(raw.versionCode) || sem.versionCode,
@@ -76,8 +87,9 @@
             apkUrl: String(raw.apkUrl || DEFAULT_APK_URL),
             iosProfileUrl: String(raw.iosProfileUrl || DEFAULT_IOS_PROFILE_URL),
             releasePageUrl: String(raw.releasePageUrl || `https://github.com/RinPT95/ScanRinPro/releases/tag/v${sem.clean}`),
-            changelog: changelog.length ? changelog : [`Bản phát hành ScanRinPro v${sem.clean} trên GitHub`],
-            source: raw.source || 'github_pages_manifest'
+            changelog: changelog.length ? changelog : [`Bản phát hành phần mềm ScanRinPro ${sem.clean}`],
+            history,
+            source: raw.source || 'manifest'
         };
     }
 
@@ -124,7 +136,7 @@
             iosProfileUrl: DEFAULT_IOS_PROFILE_URL,
             releasePageUrl: String(rel.html_url || `https://github.com/RinPT95/ScanRinPro/releases/tag/v${sem.clean}`),
             changelog: bullets,
-            source: 'github_releases_api'
+            source: 'releases_api'
         });
     }
 
@@ -147,14 +159,8 @@
         }
     }
 
-    /**
-     * Checks GitHub for a newer release of ScanRinPro.
-     * options:
-     *  - includeGithubApi: boolean (check GitHub Releases API in addition to version.json)
-     *  - mockRemoteManifest: optional object for deterministic self-test / UI simulation
-     */
     async function checkForGithubUpdate(currentVersion, options = {}) {
-        const curSem = parseSemver(currentVersion || '4.0.0');
+        const curSem = parseSemver(currentVersion || '4.2.0');
 
         if (options.mockRemoteManifest) {
             const mocked = normalizeManifestObject(options.mockRemoteManifest);
@@ -179,7 +185,7 @@
                 currentVersion: curSem.clean,
                 latestVersion: curSem.clean,
                 remote: null,
-                error: 'Thiết bị đang ngoại tuyến (Offline). Hãy bật Wi-Fi hoặc 4G để kiểm tra cập nhật trên GitHub.'
+                error: 'Thiết bị đang ngoại tuyến (Offline). Hãy bật Wi-Fi hoặc 4G để kiểm tra bản cập nhật mới.'
             };
         }
 
@@ -187,12 +193,10 @@
         const bust = Date.now();
         const primaryUrl = options.manifestUrl || `${GITHUB_VERSION_JSON_URL}?t=${bust}`;
 
-        // 1. Primary Zero-Rate-Limit GitHub Pages Manifest
         const manifestJson = await fetchJsonWithTimeout(primaryUrl);
         const normPrimary = normalizeManifestObject(manifestJson);
         if (normPrimary) candidates.push(normPrimary);
 
-        // 2. GitHub Releases API (always checked on manual user check or if primary manifest unavailable)
         if (options.includeGithubApi || !normPrimary) {
             const relJson = await fetchJsonWithTimeout(GITHUB_RELEASES_API_URL, {
                 Accept: 'application/vnd.github+json'
@@ -201,7 +205,6 @@
             if (normRel) candidates.push(normRel);
         }
 
-        // 3. Local ./version.json fallback when running on local LAN HTTP server
         if (!candidates.length && typeof window !== 'undefined' && window.location && window.location.protocol !== 'file:') {
             const localJson = await fetchJsonWithTimeout(`./version.json?t=${bust}`, {}, 3000);
             const normLocal = normalizeManifestObject(localJson);
@@ -216,7 +219,7 @@
                 currentVersion: curSem.clean,
                 latestVersion: curSem.clean,
                 remote: null,
-                error: 'Không kết nối được máy chủ GitHub lúc này. Vui lòng kiểm tra mạng Internet.'
+                error: 'Không kết nối được máy chủ cập nhật lúc này. Vui lòng kiểm tra mạng Internet.'
             };
         }
 

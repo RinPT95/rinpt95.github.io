@@ -180,16 +180,11 @@
         <div class="header-glass-bar lg-refract-bar">
             <div class="brand-cluster">
                 <div class="brand-logo-orb" aria-hidden="true">
-                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M4 7V5a2 2 0 0 1 2-2h2"/><path d="M16 3h2a2 2 0 0 1 2 2v2"/>
-                        <path d="M20 17v2a2 2 0 0 1-2 2h-2"/><path d="M8 21H6a2 2 0 0 1-2-2v-2"/>
-                        <rect x="7" y="5.5" width="10" height="13" rx="1.6" fill="#ffffff" fill-opacity="0.22" stroke-opacity="0.75"/>
-                        <line x1="3" y1="12" x2="21" y2="12" stroke="#6ee7b7" stroke-width="2.4"/>
-                    </svg>
+                    <img src="./icons/logo-scanrinpro.svg" alt="ScanRinPro" class="brand-logo-img">
                 </div>
                 <div class="brand-titles">
                     <h1>ScanRinPro</h1>
-                    <p>Ứng Dụng iOS &amp; Android • OmniFix Làm Sạch Ảnh • OCR 41 Ngôn Ngữ, Ký Số &amp; Xử Lý PDF Offline</p>
+                    <p>Ứng Dụng iOS &amp; Android • Quét &amp; Ghép A4 Rõ Nét • Ghép 2 Mặt &amp; CCCD AI • OCR 41 Ngôn Ngữ &amp; PDF Offline</p>
                 </div>
             </div>
 
@@ -197,18 +192,18 @@
             <div class="lg-segmented" role="tablist" aria-label="Chế độ làm việc">
                 <button id="btnModeA4" class="lg-seg-btn active" role="tab" aria-selected="true" onclick="switchAppMode('a4')">
                     <svg width="16" height="16"><use href="#ico-scan-a4"/></svg>
-                    <span class="pc-hub-only">Quản Lý &amp; Xử Lý PDF</span>
-                    <span class="mobile-scan-only">Quét Tài Liệu A4</span>
+                    <span class="pc-hub-only">Quét, Ghép &amp; Xử Lý PDF</span>
+                    <span class="mobile-scan-only">Quét &amp; Ghép Tài Liệu A4</span>
                 </button>
                 <button id="btnModeDual" class="lg-seg-btn" role="tab" aria-selected="false" onclick="switchAppMode('dual')">
                     <svg width="16" height="16"><use href="#ico-dual-card"/></svg>
-                    <span>Ghép 2 Mặt (A4)</span>
+                    <span>Ghép 2 Mặt &amp; CCCD</span>
                 </button>
             </div>
 
             <!-- Right Header Controls -->
             <div class="header-actions">
-                <label class="lg-switch-pill desktop-only-ctrl" title="AI tự bắt 4 góc trang giấy, làm phẳng không méo chữ và làm sạch nền ngay khi nạp">
+                <label class="lg-switch-pill desktop-only-ctrl" title="AI tự bắt 4 góc trang giấy, làm phẳng không méo chữ và làm rõ nét tự nhiên ngay khi nạp">
                     <input type="checkbox" id="toggleAutoScan" checked>
                     <span class="lg-switch-track"></span>
                     <span>AI Tự Quét 4 Góc</span>
@@ -219,7 +214,7 @@
                     <span>Tải App</span>
                 </button>
 
-                <button id="btnOpenUpdateHeader" class="btn btn-sm" onclick="openUpdateAppModal(false)" title="Thông tin phần mềm, bản quyền phiên bản &amp; cập nhật từ GitHub">
+                <button id="btnOpenUpdateHeader" class="btn btn-sm" onclick="openUpdateAppModal(false)" title="Thông tin phần mềm, bản quyền phiên bản &amp; kiểm tra cập nhật trực tuyến">
                     <span id="updateHeaderBtnDot" class="update-pulse-dot hidden"></span>
                     <svg width="14" height="14"><use href="#ico-info-app"/></svg>
                     <span id="updateHeaderBtnLabel">Thông tin</span>
@@ -252,12 +247,12 @@
          ======================================================================= -->
     <main class="workspace no-print">
 
-        <!-- New GitHub Software Update Available Notification Banner (Auto-shown only when GitHub has a newer version) -->
+        <!-- Online Software Update Notification Banner (Auto-shown only when a newer version is available) -->
         <div id="githubUpdateBanner" class="github-update-banner hidden">
             <div style="display:flex; align-items:center; gap:9px; min-width:0;">
                 <span class="update-pulse-dot"></span>
                 <div style="font-size:12.5px; color:var(--text-primary); line-height:1.4;">
-                    <strong id="githubUpdateBannerTitle">Đã có phiên bản mới trên GitHub!</strong>
+                    <strong id="githubUpdateBannerTitle">Đã có bản cập nhật phần mềm mới!</strong>
                     <span style="color:var(--text-secondary);"> — Cập nhật trực tiếp trong 2 giây, giữ nguyên dữ liệu hồ sơ.</span>
                 </div>
             </div>
@@ -270,13 +265,13 @@
         <!-- Smart Mobile App Download Banner (Auto-shown on iOS/Android browsers when not installed yet) -->
         <div id="mobileInstallBanner" class="mobile-install-banner mobile-scan-only hide-when-installed hidden">
             <div class="mobile-install-banner-left">
-                <img src="./icons/icon-192.png" alt="ScanRinPro App">
+                <img src="./icons/logo-scanrinpro.svg" alt="ScanRinPro App">
                 <div style="min-width:0;">
                     <div style="font-size:12.5px; font-weight:800; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
                         Ứng dụng ScanRinPro (iOS &amp; Android)
                     </div>
                     <div id="mobileBannerSubtext" style="font-size:11px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                        Tải về máy để quét hàng loạt &amp; xuất PDF Offline 100%
+                        Tải về máy để quét &amp; ghép PDF rõ nét Offline 100%
                     </div>
                 </div>
             </div>
@@ -287,7 +282,7 @@
         </div>
 
         <!-- ===================================================================
-             MODE 1: TRUNG TÂM HỒ SƠ A4, LÀM SẠCH OMNIFIX, OCR & XỬ LÝ PDF
+             MODE 1: QUÉT & GHÉP TÀI LIỆU A4, LÀM SẠCH OMNIFIX, OCR & XỬ LÝ PDF
              =================================================================== -->
         <section id="viewA4Mode" class="studio-grid-a4">
 
@@ -297,8 +292,8 @@
                     <div class="panel-header">
                         <div class="panel-title">
                             <span class="step-orb">1</span>
-                            <span class="pc-hub-only">TRUNG TÂM QUẢN LÝ, CHỈNH SỬA &amp; CHUYỂN ĐỔI TỆP (BẢN PC)</span>
-                            <span class="mobile-scan-only">QUÉT TÀI LIỆU A4 AI &amp; LÀM SẠCH OMNIFIX</span>
+                            <span class="pc-hub-only">QUÉT, GHÉP &amp; XỬ LÝ HỒ SƠ PDF A4 (BẢN PC)</span>
+                            <span class="mobile-scan-only">QUÉT &amp; GHÉP TÀI LIỆU A4 AI • LÀM SẠCH OMNIFIX</span>
                         </div>
                         <span class="status-chip loaded" id="a4ModeCountChip">0 trang A4</span>
                     </div>
@@ -311,9 +306,9 @@
                                     <svg width="26" height="26"><use href="#ico-scan-a4"/></svg>
                                 </div>
                                 <div class="hero-dz-text">
-                                    <h2 class="pc-hub-only">Kéo thả PDF, Ảnh, Word (.docx), Excel (.xlsx) vào đây để chỉnh sửa &amp; chuyển đổi</h2>
-                                    <h2 class="mobile-scan-only">Chụp quét tài liệu A4 trực tiếp hoặc chọn nhiều ảnh / PDF / HEIC</h2>
-                                    <p>AI bắt 4 góc &amp; xóa bóng, vết nhăn, mảng sáng, che ngón tay • OCR 41 ngôn ngữ &amp; Dịch ảnh • Ký số &amp; Khóa PDF</p>
+                                    <h2 class="pc-hub-only">Kéo thả nhiều PDF, Ảnh, Word (.docx), Excel (.xlsx) vào đây để ghép tệp &amp; chuyển đổi</h2>
+                                    <h2 class="mobile-scan-only">Chụp quét &amp; ghép nhiều trang tài liệu A4 hoặc chọn ảnh / PDF / HEIC</h2>
+                                    <p>Chữ rõ nét tự nhiên không lóa • AI bắt 4 góc &amp; xóa bóng OmniFix • OCR 41 ngôn ngữ • Ký số &amp; Khóa PDF</p>
                                 </div>
                             </div>
                             <div class="hero-dz-actions">
@@ -459,9 +454,10 @@
                                 </div>
 
                                 <div class="control-group">
-                                    <span class="control-label">Làm phẳng nền:</span>
+                                    <span class="control-label">Chất lượng lọc:</span>
                                     <select id="a4PageBgMode" class="input-select" onchange="onSelectedA4FilterChange(this.value)">
-                                        <option value="white_bg" selected>AI Làm phẳng trắng &amp; Khử bóng</option>
+                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Sáng nhẹ)</option>
+                                        <option value="white_bg">AI Làm phẳng trắng &amp; Khử bóng</option>
                                         <option value="auto_bright">Màu văn phòng tươi nét</option>
                                         <option value="bw_clean">Scan trắng đen siêu nét</option>
                                         <option value="grayscale">Thang xám in Laser</option>
@@ -494,12 +490,12 @@
                         <!-- Danh sách toàn bộ trang -->
                         <div class="toolbar-row" style="justify-content:space-between; padding-top:4px;">
                             <div class="panel-title" style="font-size:12.5px;">
-                                DANH SÁCH TRANG TRONG HỒ SƠ (<span id="mpCountBadge">0</span> trang)
+                                DANH SÁCH TRANG GHÉP TRONG HỒ SƠ (<span id="mpCountBadge">0</span> trang)
                             </div>
                             <div class="toolbar-row">
                                 <button class="btn btn-sm btn-teal" onclick="cleanAllMultiPages()">
                                     <svg width="13" height="13"><use href="#ico-magic-flat"/></svg>
-                                    Làm phẳng trắng tất cả
+                                    Làm rõ nét tất cả
                                 </button>
                                 <button class="btn btn-sm btn-danger-soft" onclick="clearAllMultiPages()">
                                     <svg width="13" height="13"><use href="#ico-trash"/></svg>
@@ -516,7 +512,7 @@
             <!-- RIGHT STUDIO COLUMN: PDF TOOLBOX (PASSWORD, SPLIT, COMPRESS, SIGNATURE, CONVERT WORD/EXCEL) -->
             <aside id="a4InspectorSheet" class="col-stack a4-inspector-sheet">
                 <div class="mobile-sheet-header">
-                    <strong style="font-size:14px;">Xử Lý PDF, Bảo Mật &amp; Chuyển Đổi Định Dạng</strong>
+                    <strong style="font-size:14px;">Ghép &amp; Xử Lý PDF, Bảo Mật &amp; Chuyển Đổi Định Dạng</strong>
                     <button class="btn btn-sm" onclick="toggleMobileInspectorSheet(false)">Đóng ✕</button>
                 </div>
 
@@ -524,7 +520,7 @@
                     <div class="panel-header">
                         <div class="panel-title">
                             <svg width="16" height="16"><use href="#ico-pdf"/></svg>
-                            XỬ LÝ PDF, MẬT KHẨU &amp; CHUYỂN ĐỔI ĐỊNH DẠNG
+                            GHÉP &amp; XỬ LÝ PDF, MẬT KHẨU &amp; CHUYỂN ĐỔI ĐỊNH DẠNG
                         </div>
                     </div>
                     <div class="panel-body">
@@ -591,7 +587,8 @@
                             <div class="field-row config-full">
                                 <label for="mpGlobalBgMode">Lọc đồng loạt:</label>
                                 <select id="mpGlobalBgMode" class="input-select">
-                                    <option value="white_bg" selected>AI Làm phẳng trắng &amp; Khử bóng</option>
+                                    <option value="clear_natural" selected>Rõ nét tự nhiên (Sáng nhẹ)</option>
+                                    <option value="white_bg">AI Làm phẳng trắng &amp; Khử bóng</option>
                                     <option value="auto_bright">Màu văn phòng tươi nét</option>
                                     <option value="bw_clean">Scan trắng đen siêu nét</option>
                                     <option value="grayscale">Thang xám in Laser</option>
@@ -656,14 +653,14 @@
         </section>
 
         <!-- ===================================================================
-             MODE 2: GHÉP 2 MẶT GIẤY TỜ / CCCD CHUẨN MILIMET 1:1 TRÊN A4
+             MODE 2: GHÉP 2 MẶT & CCCD CHUẨN MILIMET 1:1 TRÊN A4
              =================================================================== -->
         <section id="viewDualMode" class="hidden">
 
             <div class="mobile-dual-subtabs">
                 <div class="lg-segmented">
-                    <button id="mSubFront" class="lg-seg-btn active" onclick="switchMobileDualPane('front')">1. Mặt Trước</button>
-                    <button id="mSubBack" class="lg-seg-btn" onclick="switchMobileDualPane('back')">2. Mặt Sau</button>
+                    <button id="mSubFront" class="lg-seg-btn active" onclick="switchMobileDualPane('front')">1. Mặt Trước CCCD</button>
+                    <button id="mSubBack" class="lg-seg-btn" onclick="switchMobileDualPane('back')">2. Mặt Sau CCCD</button>
                     <button id="mSubPreview" class="lg-seg-btn" onclick="switchMobileDualPane('preview')">Trang A4 &amp; Xuất</button>
                 </div>
             </div>
@@ -671,12 +668,13 @@
             <div class="studio-grid-dual">
                 <div class="col-stack">
                     <div class="lg-surface" style="padding:10px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-                        <div style="font-size:12px; font-weight:700; color:var(--text-secondary);">
-                            Mẹo nhanh: Chọn cùng lúc 2 ảnh để AI tự phân loại Mặt Trước &amp; Mặt Sau
-                        </div>
+                        <label class="checkbox-label" style="font-size:12px; font-weight:700; color:var(--text-secondary);">
+                            <input type="checkbox" id="chkAutoDetectCccdSide" checked>
+                            <span>AI tự nhận diện Mặt Trước (Ảnh đại diện / Mã QR) &amp; Mặt Sau CCCD (Chip SIM / Dấu mộc đỏ, đen)</span>
+                        </label>
                         <button class="btn btn-sm btn-primary" onclick="document.getElementById('quickBatchInput').click()">
                             <svg width="14" height="14"><use href="#ico-upload"/></svg>
-                            Nạp nhanh 2 ảnh
+                            Nạp nhanh 2 mặt CCCD
                         </button>
                     </div>
 
@@ -685,7 +683,7 @@
                         <div class="panel-header">
                             <div class="panel-title">
                                 <span class="step-orb">1</span>
-                                MẶT TRƯỚC GIẤY TỜ (AI TỰ BẮT GÓC &amp; LÀM PHẲNG)
+                                MẶT TRƯỚC CCCD / GIẤY TỜ (ẢNH ĐẠI DIỆN / MÃ QR)
                             </div>
                             <span id="statusChip_front" class="status-chip">Chưa nạp ảnh</span>
                         </div>
@@ -695,7 +693,7 @@
                                 <div id="placeholder_front" class="stage-placeholder">
                                     <svg width="34" height="34"><use href="#ico-dual-card"/></svg>
                                     <div class="ph-title">Chạm chọn ảnh/PDF, kéo thả hoặc dán (Ctrl + V)</div>
-                                    <div class="ph-sub">Hỗ trợ JPG, PNG, WebP, ảnh iPhone (HEIC) &amp; PDF</div>
+                                    <div class="ph-sub">AI tự nhận diện Mặt Trước (có Ảnh đại diện hoặc Mã QR) &amp; làm rõ nét tự nhiên</div>
                                 </div>
                             </div>
 
@@ -737,9 +735,10 @@
                                     <span class="control-label">°</span>
                                 </div>
                                 <div class="control-group ml-auto">
-                                    <span class="control-label">Lọc nền:</span>
+                                    <span class="control-label">Chất lượng:</span>
                                     <select id="bgMode_front" class="input-select" onchange="onBgModeChange('front', this.value)">
-                                        <option value="white_bg" selected>AI Phẳng trắng sạch</option>
+                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Sáng nhẹ)</option>
+                                        <option value="white_bg">AI Phẳng trắng sạch</option>
                                         <option value="auto_bright">Màu văn phòng tươi</option>
                                         <option value="original">Màu gốc</option>
                                         <option value="bw_clean">Trắng đen sắc nét</option>
@@ -768,7 +767,7 @@
                         <div class="panel-header">
                             <div class="panel-title">
                                 <span class="step-orb teal">2</span>
-                                MẶT SAU GIẤY TỜ (AI TỰ BẮT GÓC &amp; LÀM PHẲNG)
+                                MẶT SAU CCCD / GIẤY TỜ (CHIP SIM / DẤU MỘC ĐỎ, ĐEN)
                             </div>
                             <span id="statusChip_back" class="status-chip">Chưa nạp ảnh</span>
                         </div>
@@ -778,7 +777,7 @@
                                 <div id="placeholder_back" class="stage-placeholder">
                                     <svg width="34" height="34"><use href="#ico-dual-card"/></svg>
                                     <div class="ph-title">Chạm chọn ảnh/PDF, kéo thả hoặc dán (Ctrl + V)</div>
-                                    <div class="ph-sub">Hỗ trợ JPG, PNG, WebP, ảnh iPhone (HEIC) &amp; PDF</div>
+                                    <div class="ph-sub">AI tự nhận diện Mặt Sau (có Chip SIM hoặc Dấu mộc đỏ/đen) &amp; làm rõ nét tự nhiên</div>
                                 </div>
                             </div>
 
@@ -819,9 +818,10 @@
                                     <span class="control-label">°</span>
                                 </div>
                                 <div class="control-group ml-auto">
-                                    <span class="control-label">Lọc nền:</span>
+                                    <span class="control-label">Chất lượng:</span>
                                     <select id="bgMode_back" class="input-select" onchange="onBgModeChange('back', this.value)">
-                                        <option value="white_bg" selected>AI Phẳng trắng sạch</option>
+                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Sáng nhẹ)</option>
+                                        <option value="white_bg">AI Phẳng trắng sạch</option>
                                         <option value="auto_bright">Màu văn phòng tươi</option>
                                         <option value="original">Màu gốc</option>
                                         <option value="bw_clean">Trắng đen sắc nét</option>
@@ -1498,10 +1498,10 @@
         <div class="modal-dialog" style="max-width:860px;">
             <div class="modal-header">
                 <div style="display:flex; align-items:center; gap:11px;">
-                    <img src="./icons/icon-192.png" alt="ScanRinPro App" style="width:42px; height:42px; border-radius:11px; box-shadow:var(--shadow-glass);">
+                    <img src="./icons/logo-scanrinpro.svg" alt="ScanRinPro App" style="width:42px; height:42px; border-radius:11px; filter:drop-shadow(0 4px 10px rgba(10,88,202,0.3));">
                     <div>
                         <h3>Tải Ứng Dụng ScanRinPro Về Điện Thoại (iOS &amp; Android)</h3>
-                        <p>Quét tài liệu A4 hàng loạt, làm sạch OmniFix AI, OCR 41 ngôn ngữ &amp; Xuất PDF hoạt động 100% Offline</p>
+                        <p>Quét &amp; ghép tài liệu A4 rõ nét, ghép 2 mặt CCCD tự động, OCR 41 ngôn ngữ &amp; Xuất PDF Offline 100%</p>
                     </div>
                 </div>
                 <button class="btn btn-icon-only" onclick="closeDownloadAppModal()" aria-label="Đóng">✕</button>
@@ -1594,31 +1594,31 @@
     </div>
 
     <!-- =======================================================================
-         10C. MODAL: THÔNG TIN PHẦN MỀM, BẢN QUYỀN PHIÊN BẢN & TỰ CẬP NHẬT GITHUB
+         10C. MODAL: THÔNG TIN PHẦN MỀM, BẢN QUYỀN PHIÊN BẢN & CẬP NHẬT TRỰC TUYẾN
          ======================================================================= -->
     <div id="updateAppModal" class="modal-backdrop no-print hidden">
         <div class="modal-dialog" style="max-width:650px;">
             <div class="modal-header">
                 <div style="display:flex; align-items:center; gap:11px;">
-                    <img src="./icons/icon-192.png" alt="ScanRinPro" style="width:42px; height:42px; border-radius:11px; box-shadow:var(--shadow-glass);">
+                    <img src="./icons/logo-scanrinpro.svg" alt="ScanRinPro" style="width:42px; height:42px; border-radius:11px; filter:drop-shadow(0 4px 10px rgba(10,88,202,0.3));">
                     <div>
                         <h3>Thông Tin Phần Mềm — ScanRinPro</h3>
-                        <p>Thông tin phiên bản, bản quyền tác giả &amp; cập nhật phần mềm trực tiếp từ GitHub</p>
+                        <p>Thông tin phiên bản, bản quyền tác giả &amp; kiểm tra cập nhật phần mềm trực tuyến</p>
                     </div>
                 </div>
                 <button class="btn btn-icon-only" onclick="closeUpdateAppModal()" aria-label="Đóng">✕</button>
             </div>
-            <div class="modal-body" style="display:flex; flex-direction:column; gap:13px;">
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
                 <!-- Official Software Version & Copyright Identity Block -->
                 <div class="app-about-card">
                     <div class="app-about-row">
                         <div>
                             <div style="font-size:15px; font-weight:800; color:var(--text-primary);">Phần mềm ScanRinPro</div>
                             <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">
-                                Ứng dụng Quét Tài Liệu A4 AI, OmniFix Làm Sạch Ảnh, OCR 41 Ngôn Ngữ &amp; Xử Lý PDF Offline
+                                Quét &amp; Ghép Tài Liệu A4 Rõ Nét, Ghép 2 Mặt &amp; CCCD Tự Động, OCR 41 Ngôn Ngữ &amp; PDF Offline
                             </div>
                         </div>
-                        <span id="aboutVersionBadge" class="status-chip loaded" style="font-size:12.5px; font-weight:800;">Phiên bản 4.1.0</span>
+                        <span id="aboutVersionBadge" class="status-chip loaded" style="font-size:12.5px; font-weight:800;">Phiên bản 4.2.0</span>
                     </div>
                     <div class="app-about-copyright" id="aboutCopyrightText">
                         <strong>Bản quyền:</strong> Copyright © Tiến Phạm — Ban QLDA ĐTXD công trình Nông Nghiệp — Thành Phố Đồng Nai.
@@ -1628,26 +1628,26 @@
                 <div class="update-version-strip">
                     <div class="update-ver-box">
                         <span class="update-ver-label">Phiên bản hiện tại</span>
-                        <strong id="updCurrentVerText" class="update-ver-num">4.1.0</strong>
+                        <strong id="updCurrentVerText" class="update-ver-num">4.2.0</strong>
                     </div>
                     <div style="font-size:18px; font-weight:800; color:var(--text-muted);">→</div>
                     <div class="update-ver-box">
-                        <span class="update-ver-label">Mới nhất trên GitHub</span>
-                        <strong id="updLatestVerText" class="update-ver-num" style="color:var(--accent-emerald);">4.1.0</strong>
+                        <span class="update-ver-label">Phiên bản mới nhất</span>
+                        <strong id="updLatestVerText" class="update-ver-num" style="color:var(--accent-emerald);">4.2.0</strong>
                     </div>
                     <span id="updStatusBadge" class="status-chip loaded ml-auto">Đang là bản mới nhất</span>
                 </div>
 
                 <div id="updMessageBanner" style="padding:10px 13px; border-radius:11px; background:var(--lg-fill-well); border:1px solid var(--lg-border-outer); font-size:12.5px; font-weight:600; color:var(--text-secondary); line-height:1.5;">
-                    Ứng dụng đang chạy phiên bản mới nhất từ kho lưu trữ GitHub chính thức.
+                    ✓ Phần mềm ScanRinPro đang ở phiên bản mới nhất.
                 </div>
 
                 <div class="crop-preview-box" style="display:flex; flex-direction:column; gap:8px;">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                        <strong style="font-size:12.8px; color:var(--text-primary);">Nhật ký phiên bản (Changelog):</strong>
+                        <strong style="font-size:12.8px; color:var(--text-primary);">Lịch sử cập nhật phần mềm (Tất cả phiên bản):</strong>
                         <span id="updReleaseDateText" style="font-size:11.5px; color:var(--text-muted); font-weight:600;">2026-12-20</span>
                     </div>
-                    <ul id="updChangelogList" class="changelog-clean-list"></ul>
+                    <div id="updChangelogList" class="version-history-timeline"></div>
                 </div>
 
                 <div style="display:flex; flex-direction:column; gap:8px;">
@@ -1662,7 +1662,7 @@
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                         <button id="btnManualCheckUpdate" class="btn btn-cyan" onclick="checkGithubUpdateNow(true)">
                             <svg width="14" height="14"><use href="#ico-refresh-update"/></svg>
-                            <span id="btnManualCheckUpdateLabel">Kiểm Tra Bản Mới Trên GitHub</span>
+                            <span id="btnManualCheckUpdateLabel">Kiểm Tra Cập Nhật Phần Mềm</span>
                         </button>
                         <div style="display:flex; gap:8px;">
                             <button class="btn btn-sm" onclick="forceRefreshCurrentAppCache()" title="Xóa bộ nhớ đệm tạm và làm mới lại mã nguồn ứng dụng">
@@ -1682,7 +1682,7 @@
     <footer class="status-bar no-print">
         <div class="status-left">
             <span id="statusDot" class="status-dot"></span>
-            <span id="statusText">Sẵn sàng — Ứng dụng Quét A4 AI Offline, OmniFix 6 lớp, OCR 41 ngôn ngữ, Ký số, Mật khẩu PDF &amp; Tự cập nhật GitHub.</span>
+            <span id="statusText">Sẵn sàng — Quét &amp; Ghép A4 AI rõ nét tự nhiên, Ghép 2 Mặt &amp; CCCD tự động, OmniFix 6 lớp, OCR 41 ngôn ngữ &amp; PDF Offline.</span>
         </div>
         <div class="status-copyright">
             <span>ScanRinPro</span>
@@ -1695,7 +1695,7 @@
         <span id="toastText">Thông báo</span>
     </div>
 
-    <!-- MODULAR v4.0 ENGINE STACK (WEB + ANDROID APK + iOS APP + GITHUB AUTO-UPDATER) -->
+    <!-- MODULAR v4.2 ENGINE STACK (WEB + ANDROID APK + iOS APP + ONLINE AUTO-UPDATER) -->
     <script src="./js/vision-ai.js"></script>
     <script src="./js/ocr-translate.js"></script>
     <script src="./js/pdf-toolbox.js"></script>
