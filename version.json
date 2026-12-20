@@ -1,66 +1,74 @@
 {
-  "app": "ScanRinPro",
-  "version": "4.2.0",
-  "versionCode": 420,
+  "app": "ScannerRin",
+  "version": "5.0.0",
+  "versionCode": 500,
   "releasedAt": "2026-12-20",
   "webUrl": "https://rinpt95.github.io/",
-  "apkUrl": "https://rinpt95.github.io/downloads/ScanRinPro.apk",
-  "iosProfileUrl": "https://rinpt95.github.io/downloads/ScanRinPro-iOS.mobileconfig",
-  "releasePageUrl": "https://github.com/RinPT95/ScanRinPro/releases/tag/v4.2.0",
+  "apkUrl": "https://rinpt95.github.io/downloads/ScannerRin.apk",
+  "iosProfileUrl": "https://rinpt95.github.io/downloads/ScannerRin-iOS.mobileconfig",
+  "releasePageUrl": "https://github.com/RinPT95/ScanRinPro/releases/tag/v5.0.0",
   "changelog": [
-    "Nâng cấp chế độ quét mặc định Rõ nét tự nhiên: chỉ làm sáng nhẹ dịu mắt, giữ chữ đen đậm rõ nét, không chói mờ.",
-    "AI tự nhận diện Mặt Trước (Ảnh đại diện / Mã QR) và Mặt Sau CCCD (Chip SIM / Dấu mộc đỏ hoặc đen).",
-    "Thiết kế mới Logo Liquid Glass bo góc mượt, ghi rõ nhãn Quét & Ghép và hiển thị trọn bộ lịch sử phiên bản rút gọn."
+    "Đổi mới toàn diện thương hiệu thành ScannerRin kèm bộ Logo thấu kính Liquid Glass độc quyền và giao diện Prismatic Liquid Glass (Tối & Sáng) chuẩn RinPDF.",
+    "Ra mắt kiến trúc Các tài liệu, Trung tâm Hành động 3 phân mục (Quét • Biên tập • Chia sẻ) mở khóa 100% tính năng và Camera AI đa chế độ (Hộ chiếu, Tài liệu, Thẻ căn cước Một mặt / Cả hai mặt, +10 trang, Trích xuất chữ).",
+    "Bổ sung bộ công cụ Tô sáng, Làm mờ nhạy cảm, Che/Tẩy chi tiết, Chèn văn bản, Nén PDF thông minh 3 mức, Thùng rác thông minh và Khóa Ứng dụng (Mã PIN & Sinh trắc học)."
   ],
   "history": [
+    {
+      "version": "5.0.0",
+      "releasedAt": "2026-12-20",
+      "items": [
+        "Đổi mới toàn diện thương hiệu thành ScannerRin kèm bộ Logo thấu kính Liquid Glass độc quyền và giao diện Prismatic Liquid Glass (Tối & Sáng) chuẩn RinPDF.",
+        "Ra mắt kiến trúc Các tài liệu, Trung tâm Hành động 3 phân mục (Quét • Biên tập • Chia sẻ) mở khóa 100% tính năng và Camera AI đa chế độ (Hộ chiếu, Tài liệu, Thẻ căn cước Một mặt / Cả hai mặt, +10 trang, Trích xuất chữ).",
+        "Bổ sung bộ công cụ Tô sáng, Làm mờ nhạy cảm, Che/Tẩy chi tiết, Chèn văn bản, Nén PDF thông minh 3 mức, Thùng rác thông minh và Khóa Ứng dụng (Mã PIN & Sinh trắc học)."
+      ]
+    },
     {
       "version": "4.2.0",
       "releasedAt": "2026-12-20",
       "items": [
-        "Nâng cấp chế độ quét mặc định Rõ nét tự nhiên: chỉ làm sáng nhẹ dịu mắt, giữ chữ đen đậm rõ nét, không chói mờ.",
-        "AI tự nhận diện Mặt Trước (Ảnh đại diện / Mã QR) và Mặt Sau CCCD (Chip SIM / Dấu mộc đỏ hoặc đen).",
-        "Thiết kế mới Logo Liquid Glass bo góc mượt, ghi rõ nhãn Quét & Ghép và hiển thị trọn bộ lịch sử phiên bản rút gọn."
+        "Tối ưu chất lượng quét rõ nét tự nhiên (làm sáng nhẹ chống chói lóa, giữ nét chữ đậm sắc sảo).",
+        "AI tự nhận diện Mặt Trước (Ảnh đại diện / Mã QR) & Mặt Sau CCCD (Chip SIM / Dấu mộc đỏ hoặc đen) và tự xoay đứng thẻ chụp ngược.",
+        "Làm rõ nhãn chế độ Quét & Ghép A4 / Ghép 2 Mặt & CCCD và rút gọn lịch sử đầy đủ các phiên bản."
       ]
     },
     {
       "version": "4.1.0",
       "releasedAt": "2026-12-20",
       "items": [
-        "Mở rộng khung ngắm Camera Quét AI lên Full màn hình tràn viền kèm nút chuyển Tràn màn / Toàn khung.",
-        "Tối ưu AI nhận diện 4 góc tài liệu chống bắt nhầm nền sàn và lọc mượt khung ngắm chống rung tay.",
-        "Chuẩn hóa tên hiển thị ngoài thuần túy ScanRinPro, tập trung Phiên bản & Bản quyền vào mục Thông tin."
+        "Mở rộng giao diện Camera Quét AI lên Full màn hình 100% kèm khung dẫn hướng 4 góc trực quan.",
+        "Nâng cấp thuật toán bắt 4 góc tài liệu chống bắt nhầm nền sàn và lọc mượt chống rung tay.",
+        "Chuẩn hóa tên hiển thị ứng dụng bên ngoài và gom thông tin Bản quyền vào mục Thông tin phần mềm."
       ]
     },
     {
       "version": "4.0.0",
       "releasedAt": "2026-12-20",
       "items": [
-        "Phát hành ứng dụng cài đặt độc lập trên iOS và Android (.APK) hoạt động 100% Offline không cần mạng.",
-        "Bổ sung chế độ Quét hàng loạt liên tục, bật/tắt đèn Flash và cập nhật phần mềm trực tiếp trong ứng dụng."
+        "Phát hành gói cài đặt ứng dụng độc lập cho Android (.APK) và iPhone/iPad (iOS) chạy Offline 100%.",
+        "Bổ sung chế độ chụp quét hàng loạt nhiều trang, bật đèn Flash và cập nhật phần mềm trực tiếp trong ứng dụng."
       ]
     },
     {
       "version": "3.0.0",
       "releasedAt": "2026-12-19",
       "items": [
-        "Tích hợp làm sạch ảnh OmniFix AI 6 lớp (xóa bóng, vết nhăn, mảng sáng, che ngón tay) và Cọ tẩy thông minh.",
-        "Bổ sung OCR 41 ngôn ngữ, dịch hình ảnh, ký số tách nền, khóa mật khẩu PDF và chuyển đổi Word / Excel.",
-        "Thêm Kho hồ sơ thư mục và đồng bộ nhanh tài liệu giữa Điện thoại và Máy tính."
+        "Bổ sung bộ làm sạch ảnh AI OmniFix 6 lớp (xóa bóng, vết nhăn, mảng sáng, che ngón tay) và cọ tẩy vết bẩn.",
+        "Tích hợp OCR nhận diện chữ 41 ngôn ngữ, dịch văn bản trên ảnh, ký số điện tử, khóa mật khẩu PDF và đồng bộ ĐT - PC."
       ]
     },
     {
       "version": "2.0.0",
       "releasedAt": "2026-12-19",
       "items": [
-        "Đổi mới toàn bộ giao diện quang học Liquid Glass thích ứng thông minh trên Máy tính và Điện thoại.",
-        "AI tự bắt 4 điểm góc trang A4 chụp nghiêng 3D không méo chữ và xuất tệp PDF tên sạch không dấu gạch dưới."
+        "Triển khai nền tảng Web công khai đa thiết bị với giao diện tùy biến thông minh riêng cho Máy tính và Điện thoại.",
+        "Nâng cấp xuất tệp PDF đặt tên khoảng trắng sạch sẽ (tự động loại bỏ hoàn toàn dấu gạch dưới)."
       ]
     },
     {
       "version": "1.0.0",
       "releasedAt": "2026-12-18",
       "items": [
-        "Phiên bản nền tảng đầu tiên: căn chỉnh, ghép 2 mặt giấy tờ và CCCD chuẩn tỷ lệ thực 1:1 mm trên trang A4 và xuất PDF."
+        "Phiên bản khởi đầu: Quét & ghép tài liệu A4, ghép giấy tờ 2 mặt chuẩn kích thước milimet 1:1 với giao diện Liquid Glass."
       ]
     }
   ]

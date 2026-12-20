@@ -18,8 +18,8 @@
 })(typeof self !== 'undefined' ? self : this, function () {
     'use strict';
 
-    const APK_DOWNLOAD_URL = './downloads/ScanRinPro.apk';
-    const IOS_PROFILE_URL = './downloads/ScanRinPro-iOS.mobileconfig';
+    const APK_DOWNLOAD_URL = './downloads/ScannerRin.apk';
+    const IOS_PROFILE_URL = './downloads/ScannerRin-iOS.mobileconfig';
     const PUBLIC_APP_URL = 'https://rinpt95.github.io';
 
     let _deferredInstallPrompt = null;

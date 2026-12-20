@@ -1,16 +1,16 @@
 {
-  "id": "./?app=scanrinpro",
-  "name": "ScanRinPro",
-  "short_name": "ScanRinPro",
-  "description": "Ứng dụng quét và làm sạch ảnh OmniFix AI (xóa bóng, vết nhăn, che ngón tay), OCR 41 ngôn ngữ & hình ảnh dịch, ký số, khóa mật khẩu PDF và chuyển đổi Word/Excel chạy Offline trên iOS & Android.",
+  "id": "./?app=scannerrin",
+  "name": "ScannerRin",
+  "short_name": "ScannerRin",
+  "description": "Ứng dụng ScannerRin — Quét tài liệu A4, Thẻ căn cước, Hộ chiếu, Biên tập bảo mật (Tô sáng, Làm mờ, Che chi tiết, Chèn chữ), OCR 41 ngôn ngữ & Xử lý PDF Offline.",
   "lang": "vi",
   "dir": "ltr",
   "start_url": "./index.html?source=pwa",
   "scope": "./",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
-  "background_color": "#eaf0f7",
-  "theme_color": "#0a66e6",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
   "orientation": "any",
   "categories": ["productivity", "utilities", "business"],
   "prefer_related_applications": false,
@@ -64,7 +64,7 @@
       "purpose": "maskable"
     },
     {
-      "src": "./icons/logo-scanrinpro.svg",
+      "src": "./icons/logo-scannerrin.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
@@ -72,16 +72,16 @@
   ],
   "shortcuts": [
     {
-      "name": "Quét Tài Liệu A4 AI",
-      "short_name": "Quét A4 AI",
-      "description": "Mở thẳng Camera AI bắt 4 góc & làm sạch OmniFix",
+      "name": "Quét Tài Liệu A4",
+      "short_name": "Quét A4",
+      "description": "Mở thẳng Camera AI quét tài liệu A4 rõ nét",
       "url": "./index.html?action=scan_a4",
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Ghép 2 Mặt CCCD / Giấy Tờ",
-      "short_name": "Ghép 2 Mặt",
-      "description": "Ghép 2 mặt giấy tờ chuẩn tỷ lệ thực 1:1 mm trên A4",
+      "name": "Quét Thẻ Căn Cước / CCCD",
+      "short_name": "Thẻ CCCD",
+      "description": "Quét một hoặc cả hai mặt thẻ căn cước chuẩn 1:1 mm",
       "url": "./index.html?action=dual_card",
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
