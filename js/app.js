@@ -1,13 +1,13 @@
 /**
- * ScannerRin v5.0.0 — Main Application Controller (iOS & Android Mobile App + PC Hub Edition)
+ * ScannerRin v5.1.0 — Main Application Controller (iOS & Android Mobile App + PC Hub Edition)
  * [LOCKED & VERIFIED] Prismatic Liquid Glass Mobile Scanner App (APK / iOS) & PC Document Hub Engine
  *
  * Modules:
- * 1. Adaptive Device Detector (PC Full Studio vs Mobile Prismatic Liquid Glass Standalone App Shell)
+ * 1. Adaptive Per-Phone Device Detector (Compact/Standard/Large/Tablet Mobile App Shell vs PC Full Studio)
  * 2. 3-Pillar Hub Architecture: Các tài liệu (Docs Hub) | Bàn làm việc (Studio) | Hành động (3-Tab Action Center)
  * 3. Multi-Format High-DPI Offline Decoder (JPG, PNG, WebP, iPhone HEIC/HEIF, Multi-Page PDF, Word/Excel)
- * 4. Smart A4 Document Scanner (AI 4-Corner + 3D Non-Distorting Dewarp + OmniFix 6-Layer Cleaning)
- * 5. 2-Sided Document / CCCD / Passport 1:1 Millimeter Composer on A4 + Auto Front/Back AI
+ * 4. Smart A4 Document Scanner (Default ISO A4 210×297 + AI 4-Corner + Immediate Save/Share/Print Action Bar)
+ * 5. Distortion-Free 2-Sided CCCD / Passport 1:1 Millimeter Composer (True 85.6×53.98mm Aspect + Auto Front/Back AI)
  * 6. Multi-Mode Fullscreen Camera Studio (Passport, Document, 1/2-Sided ID Card, +10 Pages Batch, Extract Text)
  * 7. EditorSuite Annotation & Privacy Studio (Optical Highlighter, Mosaic/Gaussian Blur, Hide/Redact, Text + 400% Zoom)
  * 8. RinPDF 3-Band Smart PDF Compression, Clean Space-Named Multi-Format Exporter (0% '_' underscores)
@@ -26,7 +26,7 @@
             : 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
 
-    const APP_VERSION = '5.0.0';
+    const APP_VERSION = '5.1.0';
 
     const PRESETS = {
         cccd_exact:     { w: 85.6,  h: 53.98, rounded: true  },
@@ -46,6 +46,7 @@
             processedCanvas: null,
             finalDataUrl: null,
             corners: null,
+            quadDetected: false,
             fineRotate: 0,
             bgMode: 'clear_natural',
             brightness: 0,
@@ -67,6 +68,10 @@
         device: {
             platform: 'desktop',
             effectiveLayout: 'desktop',
+            screenTier: 'desktop',
+            viewportW: 1280,
+            viewportH: 800,
+            dpr: 1,
             hasSecureCamera: false,
             supportsWebShareFiles: false
         },
@@ -137,7 +142,7 @@
     window.appState = appState;
 
     /* =========================================================================
-       1. ADAPTIVE DEVICE DETECTION (PC FULL STUDIO vs SMARTPHONE APP SHELL)
+       1. ADAPTIVE PER-PHONE DEVICE DETECTION & VIEWPORT CONTAINMENT ENGINE
        ========================================================================= */
 
     function detectDeviceProfile() {
@@ -147,15 +152,30 @@
         const isIOS = nativePlat === 'ios' || /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         const platform = isIOS ? 'ios' : (isAndroid ? 'android' : 'desktop');
 
-        const isNarrowViewport = window.innerWidth <= 860;
+        const vv = window.visualViewport;
+        const vw = Math.max(280, Math.round((vv && vv.width) ? vv.width : (window.innerWidth || document.documentElement.clientWidth || 390)));
+        const vh = Math.max(360, Math.round((vv && vv.height) ? vv.height : (window.innerHeight || document.documentElement.clientHeight || 844)));
+        const dpr = Math.min(4, Math.max(1, Number(window.devicePixelRatio) || 1));
+
+        const isNarrowViewport = vw <= 860;
         const isCoarseTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 
         let autoLayout = 'desktop';
-        if (nativePlat || platform === 'ios' || platform === 'android' || isNarrowViewport || (isCoarseTouch && window.innerWidth <= 1024)) {
+        if (nativePlat || platform === 'ios' || platform === 'android' || isNarrowViewport || (isCoarseTouch && vw <= 1024)) {
             autoLayout = 'mobile';
         }
 
         const effectiveLayout = appState.layoutOverride === 'auto' ? autoLayout : appState.layoutOverride;
+        let screenTier = 'desktop';
+        if (effectiveLayout === 'mobile') {
+            if (vw <= 360) screenTier = 'compact';
+            else if (vw <= 405) screenTier = 'standard';
+            else if (vw <= 480) screenTier = 'large';
+            else screenTier = 'tablet';
+        } else if (vw <= 1080) {
+            screenTier = 'tablet';
+        }
+
         const hasSecureCamera = Boolean(
             window.isSecureContext &&
             navigator.mediaDevices &&
@@ -175,12 +195,25 @@
         appState.device = {
             platform,
             effectiveLayout,
+            screenTier,
+            viewportW: vw,
+            viewportH: vh,
+            dpr,
             hasSecureCamera,
             supportsWebShareFiles
         };
 
-        document.documentElement.setAttribute('data-layout', effectiveLayout);
-        document.documentElement.setAttribute('data-platform', platform);
+        const rootEl = document.documentElement;
+        rootEl.setAttribute('data-layout', effectiveLayout);
+        rootEl.setAttribute('data-platform', platform);
+        rootEl.setAttribute('data-screen-tier', screenTier);
+        rootEl.style.setProperty('--app-vw', `${vw}px`);
+        rootEl.style.setProperty('--app-vh', `${vh}px`);
+
+        // Clamp any accidental horizontal scroll offset back to 0 immediately
+        if (window.scrollX !== 0) {
+            try { window.scrollTo(0, window.scrollY); } catch (_) {}
+        }
 
         const badge = document.getElementById('deviceBadgeLabel');
         if (badge) {
@@ -279,6 +312,13 @@
             const cleanMp = VisionAI.formatCleanPdfFilename(mpIn.value, 'Tai lieu scan A4');
             mpPrev.textContent = cleanMp;
             if (sanitizeInputInPlace) mpIn.value = cleanMp;
+            const quickHint = document.getElementById('a4QuickFileHint');
+            if (quickHint) {
+                const cnt = appState.multiPages.length;
+                quickHint.textContent = cnt > 0
+                    ? `Chuẩn khổ A4 (${cnt} trang) • ${cleanMp}`
+                    : 'Chuẩn khổ A4 (210 × 297 mm) • Rõ nét tự nhiên';
+            }
         }
 
         const dualIn = document.getElementById('dualPdfFilename');
@@ -609,6 +649,7 @@
         const chip = document.getElementById('a4ModeCountChip');
         const count = appState.multiPages.length;
         if (chip) chip.textContent = `${count} trang A4`;
+        updateCleanNameHints(false);
 
         const page = getSelectedA4Page();
         if (!page) {
@@ -940,23 +981,36 @@
         return { w: Math.max(300, Math.min(2200, Math.round(baseH * aspect))), h: baseH };
     }
 
-    function prepareAndDewarpDualCard(canvas) {
-        const autoScan = document.getElementById('toggleAutoScan').checked;
-        let prepared = cloneCanvas(canvas);
-        if (
-            prepared.height > prepared.width * 1.18 &&
-            appState.config.widthMm > appState.config.heightMm * 1.15
-        ) {
-            prepared = rotateCanvas90(prepared, -90);
-        }
+    function rotateQuadPoints90(corners, srcW, srcH, deltaDeg) {
+        if (!Array.isArray(corners)) return corners;
+        const pts = corners.map(pt => {
+            if (deltaDeg === -90 || deltaDeg === 270) {
+                return { x: pt.y, y: Math.max(0, srcW - 1 - pt.x) };
+            }
+            if (deltaDeg === 90) {
+                return { x: Math.max(0, srcH - 1 - pt.y), y: pt.x };
+            }
+            if (deltaDeg === 180 || deltaDeg === -180) {
+                return { x: Math.max(0, srcW - 1 - pt.x), y: Math.max(0, srcH - 1 - pt.y) };
+            }
+            return { x: pt.x, y: pt.y };
+        });
+        return VisionAI.orderQuadCornersClockwise(pts);
+    }
 
+    function prepareAndDewarpDualCard(canvas, options = {}) {
+        const autoScan = Boolean(document.getElementById('toggleAutoScan')?.checked);
+        let prepared = cloneCanvas(canvas);
         let corners;
+        let detected = false;
+
         if (autoScan) {
             const aiRes = VisionAI.detectDocumentQuadCanvas(prepared, {
                 padPct: appState.config.marginPadPct,
-                modeHint: 'freeform'
+                modeHint: 'card'
             });
             corners = aiRes.corners;
+            detected = Boolean(aiRes.detected);
         } else {
             corners = [
                 { x: 0, y: 0 },
@@ -964,33 +1018,50 @@
                 { x: prepared.width - 1, y: prepared.height - 1 },
                 { x: 0, y: prepared.height - 1 }
             ];
+            detected = Boolean(options.guideRect);
         }
 
         const { w, h } = getTargetCardPixelSize();
-        let warped = VisionAI.warpPerspectiveCanvas(prepared, corners, w, h, true);
+        const warpRes = VisionAI.warpCardQuadTrueAspectCanvas(prepared, corners, w, h, {
+            isDetected: detected,
+            guideRect: options.guideRect || null,
+            useBicubic: true
+        });
+        let warped = warpRes.canvas;
+        corners = warpRes.effectiveCorners || corners;
+
+        // If the physical card itself lay vertically in the photo and was rotated -90° into landscape,
+        // rotate prepared + corners identically so manual 4-corner crop modal stays 100% aligned!
+        if (warpRes.rotated90 === -90) {
+            const origW = prepared.width, origH = prepared.height;
+            prepared = rotateCanvas90(prepared, -90);
+            corners = rotateQuadPoints90(corners, origW, origH, -90);
+        }
+
         let classify = VisionAI.classifyCccdSideCanvas ? VisionAI.classifyCccdSideCanvas(warped) : null;
 
         // If AI detects the CCCD was photographed upside-down (180°), automatically upright both source & warped card
         if (classify && classify.needsRotate180) {
             const rw = prepared.width, rh = prepared.height;
             prepared = rotateCanvas180(prepared);
-            corners = VisionAI.orderQuadCornersClockwise(
-                corners.map(pt => ({ x: rw - 1 - pt.x, y: rh - 1 - pt.y }))
-            );
+            corners = rotateQuadPoints90(corners, rw, rh, 180);
             warped = rotateCanvas180(warped);
             classify = VisionAI.classifyCccdSideCanvas(warped);
         }
 
-        const fineRotate = autoScan ? VisionAI.detectTextDeskewCanvas(warped, 6.5) : 0;
-        return { prepared, corners, warped, fineRotate, classify };
+        const fineRotate = (autoScan && (detected || warpRes.mode === 'guide_roi' || warpRes.mode.startsWith('precropped')))
+            ? VisionAI.detectTextDeskewCanvas(warped, 6.0)
+            : 0;
+        return { prepared, corners, warped, fineRotate, classify, detected: detected || warpRes.mode === 'guide_roi' };
     }
 
     function commitPreparedCardToSlot(side, prep, filename = '', customBadgeLabel = '') {
         const slot = appState[side];
-        const autoScan = document.getElementById('toggleAutoScan').checked;
+        const autoScan = Boolean(document.getElementById('toggleAutoScan')?.checked);
         slot.originalCanvas = cloneCanvas(prep.prepared);
         slot.rawCanvas = cloneCanvas(prep.prepared);
         slot.corners = prep.corners;
+        slot.quadDetected = Boolean(prep.detected);
         slot.warpedCanvas = prep.warped;
         slot.filename = (filename || '').replace(/_+/g, ' ');
         slot.detectedLabel = customBadgeLabel || '';
@@ -998,22 +1069,22 @@
         slot.brightness = 0;
         slot.contrast = 0;
         if (autoScan) {
-            slot.bgMode = document.getElementById('bgMode_' + side).value || 'clear_natural';
+            slot.bgMode = document.getElementById('bgMode_' + side)?.value || 'clear_natural';
         }
         syncSlotControlsUI(side);
         reprocessSlotAndRender(side);
     }
 
-    function loadCanvasIntoSlot(side, canvas, filename = '') {
-        const prep = prepareAndDewarpDualCard(canvas);
+    function loadCanvasIntoSlot(side, canvas, filename = '', options = {}) {
+        const prep = prepareAndDewarpDualCard(canvas, options);
         const label = (isCccdAutoClassifyEnabled() && prep.classify && prep.classify.confidence >= 0.56)
             ? prep.classify.summaryLabel
             : '';
         commitPreparedCardToSlot(side, prep, filename, label);
     }
 
-    function ingestAndAutoRouteCccdCanvas(canvas, filename = '', preferredSide = 'front') {
-        const prep = prepareAndDewarpDualCard(canvas);
+    function ingestAndAutoRouteCccdCanvas(canvas, filename = '', preferredSide = 'front', options = {}) {
+        const prep = prepareAndDewarpDualCard(canvas, options);
         let targetSide = preferredSide === 'back' ? 'back' : 'front';
         let label = '';
 
@@ -1027,7 +1098,9 @@
         document.getElementById('stage_front')?.classList.toggle('active-paste-target', targetSide === 'front');
         document.getElementById('stage_back')?.classList.toggle('active-paste-target', targetSide === 'back');
         if (appState.device.effectiveLayout === 'mobile') {
-            switchMobileDualPane(targetSide);
+            // If both Front & Back are now ready, show the combined A4 & Export pane; otherwise show active scanned card
+            const bothReady = Boolean(appState.front.processedCanvas && appState.back.processedCanvas);
+            switchMobileDualPane(bothReady ? 'preview' : targetSide);
         }
         return { targetSide, classify: prep.classify, label };
     }
@@ -1044,7 +1117,8 @@
             fineRotate: slot.fineRotate,
             bgMode: slot.bgMode,
             brightness: slot.brightness,
-            contrast: slot.contrast
+            contrast: slot.contrast,
+            surfaceHint: 'card'
         });
         slot.finalDataUrl = slot.processedCanvas.toDataURL('image/jpeg', 0.96);
 
@@ -1060,7 +1134,7 @@
         const chip = document.getElementById('statusChip_' + side);
         chip.textContent = slot.detectedLabel
             ? `✓ ${slot.detectedLabel}`
-            : (slot.filename ? `✓ ${slot.filename}` : '✓ Đã quét rõ nét');
+            : (slot.filename ? `✓ ${slot.filename}` : '✓ Đã quét chuẩn tỷ lệ');
         chip.classList.add('loaded');
 
         renderA4PreviewAndPrintDom();
@@ -1191,13 +1265,23 @@
         if (!slot.rawCanvas) return;
         const aiRes = VisionAI.detectDocumentQuadCanvas(slot.rawCanvas, {
             padPct: appState.config.marginPadPct,
-            modeHint: 'freeform'
+            modeHint: 'card'
         });
         slot.corners = aiRes.corners;
+        slot.quadDetected = Boolean(aiRes.detected);
         const { w, h } = getTargetCardPixelSize();
-        slot.warpedCanvas = VisionAI.warpPerspectiveCanvas(slot.rawCanvas, slot.corners, w, h, true);
+        const warpRes = VisionAI.warpCardQuadTrueAspectCanvas(slot.rawCanvas, slot.corners, w, h, {
+            isDetected: Boolean(aiRes.detected),
+            useBicubic: true
+        });
+        slot.warpedCanvas = warpRes.canvas;
+        if (warpRes.rotated90 === -90) {
+            const origW = slot.rawCanvas.width, origH = slot.rawCanvas.height;
+            slot.rawCanvas = rotateCanvas90(slot.rawCanvas, -90);
+            slot.corners = rotateQuadPoints90(slot.corners, origW, origH, -90);
+        }
         reprocessSlotAndRender(side);
-        showToast('AI đã bắt 4 góc & làm phẳng!');
+        showToast('AI đã bắt 4 góc & làm phẳng chuẩn tỷ lệ!');
     }
 
     function runAutoDeskew(side) {
@@ -1219,28 +1303,39 @@
             { x: slot.rawCanvas.width - 1, y: slot.rawCanvas.height - 1 },
             { x: 0, y: slot.rawCanvas.height - 1 }
         ];
+        slot.quadDetected = false;
         slot.fineRotate = 0;
         slot.brightness = 0;
         slot.contrast = 0;
         slot.bgMode = 'original';
         const { w, h } = getTargetCardPixelSize();
-        slot.warpedCanvas = VisionAI.warpPerspectiveCanvas(slot.rawCanvas, slot.corners, w, h, true);
+        const warpRes = VisionAI.warpCardQuadTrueAspectCanvas(slot.rawCanvas, slot.corners, w, h, {
+            isDetected: false,
+            useBicubic: true
+        });
+        slot.warpedCanvas = warpRes.canvas;
         syncSlotControlsUI(side);
         reprocessSlotAndRender(side);
-        showToast('Đã khôi phục ảnh gốc!');
+        showToast('Đã khôi phục ảnh gốc chuẩn tỷ lệ!');
     }
 
     function rotateCard90(side, deltaDeg) {
         const slot = appState[side];
         if (!slot.rawCanvas) return;
+        const origW = slot.rawCanvas.width, origH = slot.rawCanvas.height;
         slot.rawCanvas = rotateCanvas90(slot.rawCanvas, deltaDeg);
-        const aiRes = VisionAI.detectDocumentQuadCanvas(slot.rawCanvas, {
-            padPct: appState.config.marginPadPct,
-            modeHint: 'freeform'
-        });
-        slot.corners = aiRes.corners;
-        const { w, h } = getTargetCardPixelSize();
-        slot.warpedCanvas = VisionAI.warpPerspectiveCanvas(slot.rawCanvas, slot.corners, w, h, true);
+        if (slot.corners) {
+            slot.corners = rotateQuadPoints90(slot.corners, origW, origH, deltaDeg);
+        }
+        if (slot.warpedCanvas) {
+            slot.warpedCanvas = rotateCanvas90(slot.warpedCanvas, deltaDeg);
+        } else {
+            const { w, h } = getTargetCardPixelSize();
+            slot.warpedCanvas = VisionAI.warpCardQuadTrueAspectCanvas(slot.rawCanvas, slot.corners, w, h, {
+                isDetected: Boolean(slot.quadDetected),
+                useBicubic: true
+            }).canvas;
+        }
         reprocessSlotAndRender(side);
     }
 
@@ -1414,7 +1509,10 @@
         ['front', 'back'].forEach(side => {
             const slot = appState[side];
             if (slot.rawCanvas && slot.corners) {
-                slot.warpedCanvas = VisionAI.warpPerspectiveCanvas(slot.rawCanvas, slot.corners, w, h, true);
+                slot.warpedCanvas = VisionAI.warpCardQuadTrueAspectCanvas(slot.rawCanvas, slot.corners, w, h, {
+                    isDetected: Boolean(slot.quadDetected),
+                    useBicubic: true
+                }).canvas;
                 reprocessSlotAndRender(side);
             }
         });
@@ -1481,6 +1579,9 @@
 
         if (appState.mode === 'dual') {
             buildDualPrintAreaDom(layout);
+        }
+        if (typeof syncDualPostScanActionBar === 'function') {
+            syncDualPostScanActionBar();
         }
         syncDocsActiveSessionBanner();
     }
@@ -1741,26 +1842,41 @@
         }
 
         try {
-            // Request natural 4:3 full-sensor optical FOV (prevents 16:9 digital sensor crop on iPhone & Android)
-            const stream = await navigator.mediaDevices.getUserMedia({
-                video: {
-                    facingMode: { ideal: appState.cameraFacing },
-                    width: { ideal: 1920 },
-                    height: { ideal: 1440 }
-                },
-                audio: false
-            });
+            // Prefer high-res 5MP 4:3 optical full-sensor FOV (2560x1920) with graceful fallback to 1920x1440
+            let stream;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: { ideal: appState.cameraFacing },
+                        width: { ideal: 2560 },
+                        height: { ideal: 1920 }
+                    },
+                    audio: false
+                });
+            } catch (_) {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: { ideal: appState.cameraFacing },
+                        width: { ideal: 1920 },
+                        height: { ideal: 1440 }
+                    },
+                    audio: false
+                });
+            }
             appState.cameraStream = stream;
             const video = document.getElementById('cameraVideo');
             if (video) video.srcObject = stream;
 
-            // Detect hardware Flash/Torch capability on rear smartphone camera
+            // Detect hardware Flash/Torch & request continuous optical autofocus on smartphone camera
             setTimeout(() => {
                 try {
                     const track = stream.getVideoTracks()[0];
                     const caps = track && typeof track.getCapabilities === 'function' ? track.getCapabilities() : null;
                     if (caps && caps.torch && torchBtn) {
                         torchBtn.classList.remove('hidden');
+                    }
+                    if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+                        track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
                     }
                 } catch (_) {}
             }, 320);
@@ -1774,6 +1890,39 @@
             }
             if (captureBtn) captureBtn.disabled = true;
         }
+    }
+
+    function computeGuideBoxSensorRoi(wrap, map, viewportCanvasW, viewportCanvasH) {
+        const guideBox = document.getElementById('cameraGuideBox');
+        if (!wrap || !guideBox) return null;
+        const wrapRect = wrap.getBoundingClientRect();
+        const guideRect = guideBox.getBoundingClientRect();
+        if (!wrapRect.width || !wrapRect.height || !guideRect.width || !guideRect.height) return null;
+
+        const relX = guideRect.left - wrapRect.left;
+        const relY = guideRect.top - wrapRect.top;
+        const normX = (relX - map.dispX) / Math.max(1, map.dispW);
+        const normY = (relY - map.dispY) / Math.max(1, map.dispH);
+        const normW = guideRect.width / Math.max(1, map.dispW);
+        const normH = guideRect.height / Math.max(1, map.dispH);
+
+        const gx = Math.max(0, Math.round(normX * viewportCanvasW));
+        const gy = Math.max(0, Math.round(normY * viewportCanvasH));
+        const gw = Math.min(viewportCanvasW - gx, Math.max(32, Math.round(normW * viewportCanvasW)));
+        const gh = Math.min(viewportCanvasH - gy, Math.max(32, Math.round(normH * viewportCanvasH)));
+
+        // Padded ROI (+16% around guide box) isolates the ID card / passport from distant desk/floor clutter
+        const padX = Math.round(gw * 0.16);
+        const padY = Math.round(gh * 0.16);
+        const rx = Math.max(0, gx - padX);
+        const ry = Math.max(0, gy - padY);
+        const rw = Math.min(viewportCanvasW - rx, gw + (gx - rx) + padX);
+        const rh = Math.min(viewportCanvasH - ry, gh + (gy - ry) + padY);
+
+        return {
+            roi: { x: rx, y: ry, w: rw, h: rh },
+            localGuideRect: { x: gx - rx, y: gy - ry, w: gw, h: gh }
+        };
     }
 
     function startLiveAiQuadLoop() {
@@ -1816,7 +1965,8 @@
             pctx.drawImage(video, map.srcX, map.srcY, map.srcW, map.srcH, 0, 0, pw, ph);
             const img = pctx.getImageData(0, 0, pw, ph);
 
-            const modeHint = appState.cameraTarget === 'a4' ? 'a4_auto' : 'free_3d';
+            const isCardCam = appState.cameraPresetMode === 'id_card' || appState.cameraPresetMode === 'passport' || appState.cameraTarget !== 'a4';
+            const modeHint = isCardCam ? 'card' : 'a4_auto';
             const res = VisionAI.detectDocumentQuadFromPixels(img.data, pw, ph, { padPct: 0, modeHint });
 
             if (res.detected && res.confidence >= 0.52) {
@@ -2003,7 +2153,7 @@
         const sw = Math.min(video.videoWidth - sx, Math.max(1, Math.round(map.srcW)));
         const sh = Math.min(video.videoHeight - sy, Math.max(1, Math.round(map.srcH)));
 
-        const c = document.createElement('canvas');
+        let c = document.createElement('canvas');
         c.width = sw;
         c.height = sh;
         c.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
@@ -2012,7 +2162,26 @@
 
         const preset = appState.cameraPresetMode;
         const target = appState.cameraTarget;
-        const isBatchMode = preset === 'batch10' || (target === 'a4' && Boolean(document.getElementById('toggleBatchScan')?.checked));
+        const isCardCapture = (preset === 'id_card' || preset === 'passport' || target !== 'a4');
+        const isBatchMode = !isCardCapture && (preset === 'batch10' || (target === 'a4' && Boolean(document.getElementById('toggleBatchScan')?.checked)));
+
+        // For CCCD / ID Card / Passport: isolate padded ROI around #cameraGuideBox so outer desk clutter never distorts card aspect
+        let cardCaptureOpts = {};
+        if (isCardCapture) {
+            const guideMap = computeGuideBoxSensorRoi(wrap, map, sw, sh);
+            if (guideMap && guideMap.roi.w >= 40 && guideMap.roi.h >= 40) {
+                const roiC = document.createElement('canvas');
+                roiC.width = guideMap.roi.w;
+                roiC.height = guideMap.roi.h;
+                roiC.getContext('2d').drawImage(
+                    c,
+                    guideMap.roi.x, guideMap.roi.y, guideMap.roi.w, guideMap.roi.h,
+                    0, 0, guideMap.roi.w, guideMap.roi.h
+                );
+                c = roiC;
+                cardCaptureOpts = { guideRect: guideMap.localGuideRect };
+            }
+        }
 
         // 1. Batch (+10 trang) Continuous Capture
         if (isBatchMode) {
@@ -2038,7 +2207,7 @@
         // 2. Guided 2-Sided ID Card (Cả hai mặt — Step 1 -> Step 2)
         if (preset === 'id_card' && appState.cameraIdSides === 'both' && appState.cameraIdStep === 1) {
             if (appState.mode !== 'dual') switchAppMode('dual');
-            ingestAndAutoRouteCccdCanvas(c, 'CCCD Camera Mat 1', 'front');
+            ingestAndAutoRouteCccdCanvas(c, 'CCCD Camera Mat 1', 'front', cardCaptureOpts);
             appState.cameraIdStep = 2;
             appState.cameraCooldownUntil = Date.now() + 2200;
             appState.cameraStableFrames = 0;
@@ -2050,19 +2219,24 @@
         stopCameraStream();
         document.getElementById('cameraModal').classList.add('hidden');
 
-        if (preset === 'id_card' || preset === 'passport' || target !== 'a4') {
+        if (isCardCapture) {
             if (appState.mode !== 'dual') switchAppMode('dual');
             const fallbackSide = (preset === 'id_card' && appState.cameraIdStep === 2)
                 ? (appState.front.processedCanvas && !appState.back.processedCanvas ? 'back' : 'front')
                 : (target === 'back' ? 'back' : 'front');
             appState.cameraIdStep = 1;
-            const routed = ingestAndAutoRouteCccdCanvas(c, preset === 'passport' ? 'Ho chieu Camera' : 'Anh chup Camera', fallbackSide);
+            const routed = ingestAndAutoRouteCccdCanvas(
+                c,
+                preset === 'passport' ? 'Ho chieu Camera' : 'CCCD Camera',
+                fallbackSide,
+                cardCaptureOpts
+            );
             switchMainNav('studio');
             const detail = preset === 'passport'
                 ? 'Hộ chiếu (125 × 88 mm)'
-                : (routed.label || (routed.targetSide === 'front' ? 'Mặt Trước' : 'Mặt Sau'));
-            setStatus(`Đã chụp & nhận diện ${detail} từ Camera.`);
-            showToast(`AI nhận diện & làm rõ nét: ${detail}!`);
+                : (routed.label || (routed.targetSide === 'front' ? 'Mặt Trước CCCD' : 'Mặt Sau CCCD'));
+            setStatus(`Đã quét chuẩn tỷ lệ ${detail} — Bấm Lưu PDF, Chia sẻ hoặc In 1:1 ngay bên dưới.`);
+            showToast(`✓ Đã quét chuẩn tỷ lệ: ${detail}!`);
         } else {
             if (appState.mode !== 'a4') switchAppMode('a4');
             addA4ScannedPage(c, `Trang A4 Camera ${appState.multiPages.length + 1}`, false);
@@ -2075,8 +2249,8 @@
                 setTimeout(() => runOcrOnCurrentPage(), 120);
             } else {
                 consumePendingPostImportAction();
-                setStatus('AI đã chụp, bắt 4 điểm góc và làm rõ nét trang A4 thành công.');
-                showToast('Đã quét & làm rõ nét trang A4!');
+                setStatus('Đã quét & làm rõ nét trang A4 — Bấm Lưu PDF, Chia sẻ hoặc In A4 ngay bên dưới.');
+                showToast('✓ Đã quét chuẩn A4 — Sẵn sàng Lưu / Chia sẻ / In!');
             }
         }
     }
@@ -2196,7 +2370,12 @@
         preview.width = outW;
         preview.height = outH;
         // Fast bilinear warp during live drag preview for 60fps smoothness
-        const warped = VisionAI.warpPerspectiveCanvas(target.rawCanvas, target.corners, outW, outH, false);
+        const warped = appState.cropTarget.type === 'dual'
+            ? VisionAI.warpCardQuadTrueAspectCanvas(target.rawCanvas, target.corners, outW, outH, {
+                isDetected: true,
+                useBicubic: false
+            }).canvas
+            : VisionAI.warpPerspectiveCanvas(target.rawCanvas, target.corners, outW, outH, false);
         preview.getContext('2d').drawImage(warped, 0, 0);
     }
 
@@ -2301,15 +2480,17 @@
         const target = getCropTargetObj();
         if (!target) return;
         const pad = appState.cropTarget.type === 'dual' ? appState.config.marginPadPct : 0;
-        const hint = appState.cropTarget.type === 'dual' ? 'freeform' : (document.getElementById('cropModalAspectSelect').value || 'a4_auto');
+        const hint = appState.cropTarget.type === 'dual' ? 'card' : (document.getElementById('cropModalAspectSelect').value || 'a4_auto');
         const aiRes = VisionAI.detectDocumentQuadCanvas(target.rawCanvas, { padPct: pad, modeHint: hint });
         target.corners = aiRes.corners;
-        if (appState.cropTarget.type !== 'dual') {
+        if (appState.cropTarget.type === 'dual') {
+            target.quadDetected = Boolean(aiRes.detected);
+        } else {
             target.aiConfidence = aiRes.confidence;
         }
         updateCropHandlesPosition();
         renderCropLivePreview();
-        showToast('AI đã tự bắt 4 điểm góc trang giấy!');
+        showToast('AI đã tự bắt 4 điểm góc chuẩn xác!');
     }
 
     function setFullCornersInModal() {
@@ -2331,7 +2512,8 @@
         if (!target) return;
         target.rawCanvas = rotateCanvas90(target.rawCanvas, deltaDeg);
         const pad = appState.cropTarget.type === 'dual' ? appState.config.marginPadPct : 0;
-        const aiRes = VisionAI.detectDocumentQuadCanvas(target.rawCanvas, { padPct: pad, modeHint: 'a4_auto' });
+        const hint = appState.cropTarget.type === 'dual' ? 'card' : 'a4_auto';
+        const aiRes = VisionAI.detectDocumentQuadCanvas(target.rawCanvas, { padPct: pad, modeHint: hint });
         target.corners = aiRes.corners;
         launchCropModal();
     }
@@ -2343,11 +2525,21 @@
 
         if (appState.cropTarget.type === 'dual') {
             const { w, h } = getTargetCardPixelSize();
-            target.warpedCanvas = VisionAI.warpPerspectiveCanvas(target.rawCanvas, target.corners, w, h, true);
+            const warpRes = VisionAI.warpCardQuadTrueAspectCanvas(target.rawCanvas, target.corners, w, h, {
+                isDetected: true,
+                useBicubic: true
+            });
+            target.warpedCanvas = warpRes.canvas;
+            target.quadDetected = true;
+            if (warpRes.rotated90 === -90) {
+                const origW = target.rawCanvas.width, origH = target.rawCanvas.height;
+                target.rawCanvas = rotateCanvas90(target.rawCanvas, -90);
+                target.corners = rotateQuadPoints90(target.corners, origW, origH, -90);
+            }
             target.fineRotate = VisionAI.detectTextDeskewCanvas(target.warpedCanvas, 5.5);
             syncSlotControlsUI(appState.cropTarget.side);
             reprocessSlotAndRender(appState.cropTarget.side);
-            setStatus('Đã làm phẳng phối cảnh 4 góc & căn thẳng chữ thành công.');
+            setStatus('Đã làm phẳng phối cảnh 4 góc chuẩn tỷ lệ thực & căn thẳng chữ thành công.');
         } else {
             target.aspectMode = document.getElementById('cropModalAspectSelect').value || 'a4_auto';
             warpAndDeskewA4Page(target, true);
@@ -2408,7 +2600,15 @@
         }
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(processedCanvas, 0, 0, pxW, pxH);
+        // Aspect-preserving contain fit guarantees 0.00% stretching even if card was rotated 90°
+        const srcW = Math.max(1, processedCanvas.width);
+        const srcH = Math.max(1, processedCanvas.height);
+        const fitScale = Math.min(pxW / srcW, pxH / srcH);
+        const drawW = Math.round(srcW * fitScale);
+        const drawH = Math.round(srcH * fitScale);
+        const dx = Math.round((pxW - drawW) * 0.5);
+        const dy = Math.round((pxH - drawH) * 0.5);
+        ctx.drawImage(processedCanvas, dx, dy, drawW, drawH);
         ctx.restore();
 
         if (cutGuide) {
@@ -3868,11 +4068,47 @@
     /* --- 11B.6 Folder Document Vault (IndexedDB) & Phone <-> PC Cloud Sync --- */
 
     function buildCurrentProjectSyncPayload() {
+        const isDualActive = appState.mode === 'dual' && Boolean(appState.front.processedCanvas || appState.back.processedCanvas);
+        if (isDualActive) {
+            const dualPages = [];
+            if (appState.front.processedCanvas) {
+                dualPages.push({
+                    name: 'Mat truoc CCCD',
+                    dualSide: 'front',
+                    detectedLabel: appState.front.detectedLabel || 'Mặt Trước',
+                    dataUrl: appState.front.finalDataUrl || appState.front.processedCanvas.toDataURL('image/jpeg', 0.95),
+                    ocrText: appState.front.ocrText || ''
+                });
+            }
+            if (appState.back.processedCanvas) {
+                dualPages.push({
+                    name: 'Mat sau CCCD',
+                    dualSide: 'back',
+                    detectedLabel: appState.back.detectedLabel || 'Mặt Sau',
+                    dataUrl: appState.back.finalDataUrl || appState.back.processedCanvas.toDataURL('image/jpeg', 0.95),
+                    ocrText: appState.back.ocrText || ''
+                });
+            }
+            const vaultModalOpen = !document.getElementById('vaultSyncModal')?.classList.contains('hidden');
+            const folder = vaultModalOpen
+                ? (document.getElementById('vaultSaveFolder')?.value || 'id_cards')
+                : 'id_cards';
+            return {
+                title: getCleanExportBaseName(),
+                folder,
+                projectMode: 'dual',
+                dualOrientation: appState.orientation,
+                dualConfig: { ...appState.config },
+                pages: dualPages
+            };
+        }
+
         const pages = collectExportablePages();
         const folder = document.getElementById('vaultSaveFolder')?.value || 'contracts';
         return {
             title: getCleanExportBaseName(),
             folder,
+            projectMode: 'a4',
             pages: pages.map((p, idx) => ({
                 name: (p.name || `Trang ${idx + 1}`).replace(/_+/g, ' '),
                 dataUrl: p.dataUrl || p.processedCanvas.toDataURL('image/jpeg', 0.92),
@@ -3885,6 +4121,63 @@
         if (!docPayload || !Array.isArray(docPayload.pages) || !docPayload.pages.length) {
             throw new Error('Hồ sơ không có trang dữ liệu nào.');
         }
+
+        if (docPayload.projectMode === 'dual') {
+            appState.front = createEmptyDualSlot();
+            appState.back = createEmptyDualSlot();
+            clearSlotCanvasUI('front');
+            clearSlotCanvasUI('back');
+
+            if (docPayload.dualConfig && typeof docPayload.dualConfig === 'object') {
+                Object.assign(appState.config, docPayload.dualConfig);
+                const presetSel = document.getElementById('cfgPreset');
+                if (presetSel && appState.config.preset) presetSel.value = appState.config.preset;
+                const wIn = document.getElementById('cfgWidthMm');
+                const hIn = document.getElementById('cfgHeightMm');
+                if (wIn) wIn.value = appState.config.widthMm;
+                if (hIn) hIn.value = appState.config.heightMm;
+            }
+            if (docPayload.dualOrientation) {
+                setA4Orientation(docPayload.dualOrientation === 'landscape' ? 'landscape' : 'portrait');
+            }
+
+            for (let i = 0; i < docPayload.pages.length; i++) {
+                const item = docPayload.pages[i];
+                const side = item.dualSide === 'back' || (i === 1 && docPayload.pages[0].dualSide !== 'back') ? 'back' : 'front';
+                const canvas = await dataUrlToCanvas(item.dataUrl);
+                const slot = appState[side];
+                const fullCorners = [
+                    { x: 0, y: 0 },
+                    { x: canvas.width - 1, y: 0 },
+                    { x: canvas.width - 1, y: canvas.height - 1 },
+                    { x: 0, y: canvas.height - 1 }
+                ];
+                slot.originalCanvas = cloneCanvas(canvas);
+                slot.rawCanvas = cloneCanvas(canvas);
+                slot.warpedCanvas = cloneCanvas(canvas);
+                slot.processedCanvas = cloneCanvas(canvas);
+                slot.corners = fullCorners;
+                slot.quadDetected = true;
+                slot.bgMode = 'original';
+                slot.fineRotate = 0;
+                slot.brightness = 0;
+                slot.contrast = 0;
+                slot.filename = String(item.name || '').replace(/_+/g, ' ');
+                slot.detectedLabel = item.detectedLabel || (side === 'front' ? 'Mặt Trước' : 'Mặt Sau');
+                syncSlotControlsUI(side);
+                reprocessSlotAndRender(side);
+            }
+
+            const dualIn = document.getElementById('dualPdfFilename');
+            if (dualIn && docPayload.title) {
+                dualIn.value = VisionAI.formatCleanPdfFilename(docPayload.title, 'Giay to scan A4');
+                updateCleanNameHints(true);
+            }
+            switchAppMode('dual');
+            renderA4PreviewAndPrintDom();
+            return;
+        }
+
         if (appState.mode !== 'a4') switchAppMode('a4');
         appState.multiPages = [];
         appState.selectedPageId = null;
@@ -4297,6 +4590,15 @@
 
     const _localDefaultReleaseDate = '2026-12-20';
     const _localVersionHistory = [
+        {
+            version: '5.1.0',
+            releasedAt: '2026-12-20',
+            items: [
+                'Bổ sung thanh thao tác nhanh (Lưu PDF • Chia sẻ • In 1:1 • Lưu Ảnh • Lưu Kho) hiển thị tức thì ngay sau khi quét xong Tài liệu A4, CCCD, Hộ chiếu, +10 trang và OCR.',
+                'Khắc phục triệt để lỗi méo tỷ lệ khi quét CCCD/Hộ chiếu: chuẩn hóa hình học khung thẻ thực 85.6 × 53.98 mm (0% biến dạng khi xem trong ứng dụng, lưu PDF/ảnh, chia sẻ và in 1:1), tài liệu quét mặc định chuẩn A4 rõ nét không chói sáng.',
+                'Tự động nhận diện kích thước từng dòng điện thoại (iOS & Android) và khóa cứng khung giao diện chống tràn ngang hoặc xê dịch màn hình.'
+            ]
+        },
         {
             version: '5.0.0',
             releasedAt: '2026-12-20',
@@ -5624,6 +5926,258 @@
     }
 
     /* =========================================================================
+       11F. v5.1 IMMEDIATE POST-SCAN ACTION CONTROLLERS (TRUE-ASPECT CCCD & OCR)
+       ========================================================================= */
+
+    function syncDualPostScanActionBar() {
+        const dualSection = document.getElementById('viewDualMode');
+        const bar = document.getElementById('dualPostScanActionBar');
+        const wMm = Math.max(20, Number(appState.config.widthMm) || 85.6);
+        const hMm = Math.max(20, Number(appState.config.heightMm) || 53.98);
+
+        if (dualSection) {
+            dualSection.style.setProperty('--dual-card-aspect', `${wMm} / ${hMm}`);
+        }
+        if (!bar) return;
+
+        const hasFront = Boolean(appState.front.processedCanvas && appState.front.finalDataUrl);
+        const hasBack = Boolean(appState.back.processedCanvas && appState.back.finalDataUrl);
+        bar.classList.toggle('hidden', !hasFront && !hasBack);
+        if (!hasFront && !hasBack) return;
+
+        const isPassport = appState.config.preset === 'passport';
+        const titleEl = document.getElementById('dualQuickTitleText');
+        const badgeEl = document.getElementById('dualQuickRatioBadge');
+        if (titleEl) {
+            const sideCount = (hasFront ? 1 : 0) + (hasBack ? 1 : 0);
+            titleEl.textContent = isPassport
+                ? `Kết quả quét Hộ chiếu (${sideCount} mặt • Đúng tỷ lệ thực)`
+                : `Kết quả quét CCCD (${sideCount}/2 mặt • Đúng tỷ lệ thực 100%)`;
+        }
+        if (badgeEl) {
+            badgeEl.textContent = `${wMm} × ${hMm} mm (1:1 trên A4)`;
+        }
+
+        const syncMiniSlot = (sideKey, hasCard, slotObj) => {
+            const cap = sideKey === 'front' ? 'Front' : 'Back';
+            const imgEl = document.getElementById('dualQuickThumb' + cap);
+            const btnAdd = document.getElementById('btnDualQuickAdd' + cap);
+            const slotWrap = document.getElementById('dualQuickSlot' + cap);
+            const frameEl = slotWrap ? slotWrap.querySelector('.dual-mini-card-frame') : null;
+            const lblEl = slotWrap ? slotWrap.querySelector('.dual-mini-card-label') : null;
+
+            if (frameEl) frameEl.classList.toggle('has-card', hasCard);
+            if (lblEl) {
+                const baseTitle = sideKey === 'front' ? '1. Mặt Trước' : '2. Mặt Sau';
+                lblEl.textContent = hasCard && slotObj.detectedLabel
+                    ? `${baseTitle} • ${slotObj.detectedLabel}`
+                    : baseTitle;
+            }
+            if (imgEl) {
+                if (hasCard) {
+                    imgEl.src = slotObj.finalDataUrl;
+                    imgEl.classList.remove('hidden');
+                } else {
+                    imgEl.removeAttribute('src');
+                    imgEl.classList.add('hidden');
+                }
+            }
+            if (btnAdd) {
+                btnAdd.classList.toggle('hidden', hasCard);
+            }
+        };
+
+        syncMiniSlot('front', hasFront, appState.front);
+        syncMiniSlot('back', hasBack, appState.back);
+    }
+
+    function focusDualSideForEdit(side) {
+        const targetSide = side === 'back' ? 'back' : 'front';
+        const slot = appState[targetSide];
+        if (!slot.processedCanvas) {
+            triggerDualQuickAddSide(targetSide);
+            return;
+        }
+        appState.activeStage = targetSide;
+        if (appState.device.effectiveLayout === 'mobile') {
+            switchMobileDualPane(targetSide);
+        }
+        document.getElementById('cardPanel_' + targetSide)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function triggerDualQuickAddSide(side) {
+        const targetSide = side === 'back' ? 'back' : 'front';
+        appState.activeStage = targetSide;
+        detectDeviceProfile();
+        if (appState.device.effectiveLayout === 'mobile') {
+            appState.cameraIdSides = 'one';
+            openCameraModal(targetSide, appState.config.preset === 'passport' ? 'passport' : 'id_card');
+        } else {
+            document.getElementById('fileInput_' + targetSide)?.click();
+        }
+    }
+
+    function buildDualComposedSheetCanvas(dpi = 300) {
+        const hasFront = Boolean(appState.front.processedCanvas);
+        const hasBack = Boolean(appState.back.processedCanvas);
+        if (!hasFront && !hasBack) return null;
+
+        const layout = computeDualA4LayoutMm();
+        const pxPerMm = dpi / 25.4;
+
+        // If both sides exist, compose a crisp high-DPI true-ratio 2-face card sheet (or 1:1 card if single side)
+        const cardPxW = Math.max(200, Math.round(layout.cardW * pxPerMm));
+        const cardPxH = Math.max(120, Math.round(layout.cardH * pxPerMm));
+        const radPx = layout.radiusMm > 0 ? Math.round(layout.radiusMm * pxPerMm) : 0;
+        const padPx = Math.round(5 * pxPerMm);
+        const gapPx = Math.round(Math.max(5, appState.config.gapMm) * pxPerMm);
+
+        let sheetW, sheetH;
+        const cardsToDraw = [];
+        if (hasFront && hasBack) {
+            if (layout.isPortrait) {
+                sheetW = cardPxW + padPx * 2;
+                sheetH = cardPxH * 2 + gapPx + padPx * 2;
+                cardsToDraw.push({ canvas: appState.front.processedCanvas, x: padPx, y: padPx });
+                cardsToDraw.push({ canvas: appState.back.processedCanvas, x: padPx, y: padPx + cardPxH + gapPx });
+            } else {
+                sheetW = cardPxW * 2 + gapPx + padPx * 2;
+                sheetH = cardPxH + padPx * 2;
+                cardsToDraw.push({ canvas: appState.front.processedCanvas, x: padPx, y: padPx });
+                cardsToDraw.push({ canvas: appState.back.processedCanvas, x: padPx + cardPxW + gapPx, y: padPx });
+            }
+        } else {
+            const single = hasFront ? appState.front.processedCanvas : appState.back.processedCanvas;
+            sheetW = cardPxW + padPx * 2;
+            sheetH = cardPxH + padPx * 2;
+            cardsToDraw.push({ canvas: single, x: padPx, y: padPx });
+        }
+
+        const out = document.createElement('canvas');
+        out.width = sheetW;
+        out.height = sheetH;
+        const ctx = out.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, sheetW, sheetH);
+
+        for (const item of cardsToDraw) {
+            ctx.save();
+            if (radPx > 1) {
+                drawRoundedRectPath(ctx, item.x, item.y, cardPxW, cardPxH, radPx);
+                ctx.clip();
+            }
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            // Aspect-preserving contain fit (0% distortion!)
+            const sw = Math.max(1, item.canvas.width);
+            const sh = Math.max(1, item.canvas.height);
+            const sc = Math.min(cardPxW / sw, cardPxH / sh);
+            const dw = Math.round(sw * sc);
+            const dh = Math.round(sh * sc);
+            ctx.drawImage(
+                item.canvas,
+                item.x + Math.round((cardPxW - dw) * 0.5),
+                item.y + Math.round((cardPxH - dh) * 0.5),
+                dw,
+                dh
+            );
+            ctx.restore();
+
+            ctx.save();
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+            ctx.lineWidth = Math.max(1, Math.round(dpi / 200));
+            drawRoundedRectPath(ctx, item.x, item.y, cardPxW, cardPxH, radPx);
+            ctx.stroke();
+            ctx.restore();
+        }
+        return out;
+    }
+
+    function exportDualComposedImage() {
+        const composed = buildDualComposedSheetCanvas(300);
+        if (!composed || !window.PdfToolbox) {
+            showToast('Chưa có ảnh CCCD / giấy tờ để lưu!');
+            return;
+        }
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'jpg', 'CCCD chuan ty le');
+        composed.toBlob((blob) => {
+            if (!blob) return;
+            downloadBlobCleanName(blob, cleanName);
+            setStatus(`Đã lưu ảnh CCCD đúng tỷ lệ thực: "${cleanName}".`);
+            showToast(`✓ Đã lưu ảnh: ${cleanName}`);
+        }, 'image/jpeg', 0.95);
+    }
+
+    function shareDualComposedImage() {
+        const composed = buildDualComposedSheetCanvas(300);
+        if (!composed || !window.PdfToolbox) {
+            showToast('Chưa có ảnh CCCD / giấy tờ để chia sẻ!');
+            return;
+        }
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'jpg', 'CCCD chuan ty le');
+        composed.toBlob(async (blob) => {
+            if (!blob) return;
+            if (window.MobileNative) {
+                const res = await MobileNative.saveOrShareBlobClean(blob, cleanName, 'image/jpeg', true);
+                if (res !== 'aborted') {
+                    MobileNative.triggerHapticFeedback('success');
+                    showToast(`✓ Đã chia sẻ ảnh: ${cleanName}`);
+                }
+                return;
+            }
+            if (navigator.share && navigator.canShare && typeof File !== 'undefined') {
+                try {
+                    const file = new File([blob], cleanName, { type: 'image/jpeg' });
+                    if (navigator.canShare({ files: [file] })) {
+                        await navigator.share({ files: [file], title: cleanName.replace(/\.jpg$/i, '') });
+                        showToast(`✓ Đã chia sẻ ảnh: ${cleanName}`);
+                        return;
+                    }
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                }
+            }
+            downloadBlobCleanName(blob, cleanName);
+            showToast(`Đã tải ảnh CCCD: ${cleanName}`);
+        }, 'image/jpeg', 0.95);
+    }
+
+    function exportCurrentOcrOrPagePdf() {
+        if (appState.mode === 'dual' && !appState.multiPages.length) {
+            exportDualModePDF();
+        } else {
+            exportMultiModePDF();
+        }
+    }
+
+    async function shareOcrTextOrPdf() {
+        const txt = (document.getElementById('ocrResultText')?.value || '').trim();
+        if (txt && navigator.share && (!appState.device.supportsWebShareFiles)) {
+            try {
+                await navigator.share({ title: getCleanExportBaseName(), text: txt });
+                showToast('✓ Đã chia sẻ văn bản OCR!');
+                return;
+            } catch (err) {
+                if (err && err.name === 'AbortError') return;
+            }
+        }
+        if (appState.mode === 'dual' && !appState.multiPages.length) {
+            shareDualModePDF();
+        } else {
+            shareMultiModePDF();
+        }
+    }
+
+    function printFromOcrModal() {
+        closeOcrModal();
+        if (appState.mode === 'dual' && !appState.multiPages.length) {
+            printDualModeA4();
+        } else {
+            printMultiModeA4();
+        }
+    }
+
+    /* =========================================================================
        12. KEYBOARD SHORTCUTS, SERVICE WORKER & BOOTSTRAP
        ========================================================================= */
 
@@ -5656,8 +6210,16 @@
 
         detectDeviceProfile();
         window.addEventListener('resize', () => {
-            if (appState.layoutOverride === 'auto') detectDeviceProfile();
+            detectDeviceProfile();
         });
+        window.addEventListener('orientationchange', () => {
+            setTimeout(detectDeviceProfile, 80);
+        });
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', () => {
+                detectDeviceProfile();
+            });
+        }
 
         if (window.MobileNative) {
             MobileNative.syncNativeStatusBar(appState.theme);
@@ -5926,6 +6488,15 @@
         onToggleBiometricSwitch,
         unlockAppWithBiometric,
         togglePrivacyPolicyCard,
-        shareScannerRinApp
+        shareScannerRinApp,
+        // v5.1 Immediate Post-Scan Action Bars & True-Aspect CCCD / OCR Export
+        syncDualPostScanActionBar,
+        focusDualSideForEdit,
+        triggerDualQuickAddSide,
+        exportDualComposedImage,
+        shareDualComposedImage,
+        exportCurrentOcrOrPagePdf,
+        shareOcrTextOrPdf,
+        printFromOcrModal
     });
 })();
