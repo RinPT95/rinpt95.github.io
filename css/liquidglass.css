@@ -3665,6 +3665,44 @@ html[data-layout="mobile"] .field-row .input-text {
     line-height: 1.3;
 }
 
+/* v5.2 One-Tap CCCD Vertical / Horizontal Print & Export Arrangement Selector */
+.dual-arrange-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 7px 10px;
+    border-radius: 12px;
+    background: var(--lg-fill-well);
+    border: 1px solid var(--lg-border-outer);
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.dual-arrange-label {
+    font-size: 11.6px;
+    font-weight: 800;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.dual-arrange-seg {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: 1 1 200px;
+    min-width: 0;
+}
+
+.dual-arrange-seg .lg-seg-btn {
+    justify-content: center;
+    padding: 6px 8px;
+    font-size: 11.6px;
+    font-weight: 800;
+    white-space: nowrap;
+    min-width: 0;
+}
+
 /* Per-Phone Adaptive Screen Tiers (Compact <=360px, Standard 361-405px, Large 406-480px) */
 html[data-screen-tier="compact"] .app-header {
     padding: calc(4px + var(--safe-top)) 7px 5px;

@@ -760,14 +760,14 @@
                             <div class="field-row config-full">
                                 <label for="mpFitMode">Bố cục trang:</label>
                                 <select id="mpFitMode" class="input-select">
-                                    <option value="fit" selected>Chuẩn tỷ lệ gốc (Không méo chữ)</option>
-                                    <option value="fill">Phủ kín trang A4 (Không viền)</option>
+                                    <option value="fit" selected>Tràn khít trang giấy quét (0% viền trắng, không méo)</option>
+                                    <option value="fill">Phủ kín khung A4 chuẩn (Không viền)</option>
                                 </select>
                             </div>
 
                             <div class="field-row">
-                                <label for="mpMarginMm">Lề A4 (mm):</label>
-                                <input type="number" id="mpMarginMm" class="input-num" value="6" min="0" max="40" step="1">
+                                <label for="mpMarginMm">Lề ngoài (mm):</label>
+                                <input type="number" id="mpMarginMm" class="input-num" value="0" min="0" max="40" step="1">
                             </div>
 
                             <div class="field-row">
@@ -782,7 +782,7 @@
                             <div class="field-row">
                                 <label for="mpCompressMode">Nén PDF:</label>
                                 <select id="mpCompressMode" class="input-select">
-                                    <option value="high_quality" selected>Nét gốc cao nhất</option>
+                                    <option value="high_quality" selected>Studio HD sắc nét nhất</option>
                                     <option value="low">Nén nhẹ (5–10%)</option>
                                     <option value="balanced">Cân bằng (20–30%)</option>
                                     <option value="compact">Tối ưu Mail (40–60%)</option>
@@ -913,6 +913,19 @@
                     </div>
                 </div>
 
+                <!-- v5.2 One-Tap CCCD Print & Export Arrangement Selector: Hàng Dọc (Trên • Dưới) vs Hàng Ngang (Trái • Phải) -->
+                <div class="dual-arrange-bar" role="group" aria-label="Tùy chọn xếp CCCD hàng dọc hoặc hàng ngang khi in và xuất">
+                    <span class="dual-arrange-label">Xếp CCCD khi in / xuất:</span>
+                    <div class="lg-segmented dual-arrange-seg">
+                        <button type="button" id="btnQuickArrangeVert" class="lg-seg-btn active" onclick="setDualCardArrangement('vertical')">
+                            ↕ Xếp hàng dọc
+                        </button>
+                        <button type="button" id="btnQuickArrangeHoriz" class="lg-seg-btn" onclick="setDualCardArrangement('horizontal')">
+                            ↔ Xếp hàng ngang
+                        </button>
+                    </div>
+                </div>
+
                 <div class="post-scan-primary-grid">
                     <button type="button" id="btnQuickSaveDualPdf" class="btn btn-emerald post-scan-cta" onclick="exportDualModePDF()">
                         <svg width="16" height="16"><use href="#ico-pdf"/></svg>
@@ -955,7 +968,7 @@
                     <div class="lg-surface" style="padding:10px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
                         <label class="checkbox-label" style="font-size:12px; font-weight:700; color:var(--text-secondary);">
                             <input type="checkbox" id="chkAutoDetectCccdSide" checked>
-                            <span>AI tự nhận diện Mặt Trước (Ảnh đại diện / Mã QR) &amp; Mặt Sau CCCD (Chip SIM / Dấu mộc đỏ, đen)</span>
+                            <span>AI tự nhận diện Mặt Trước (Ảnh đại diện / Mã QR) &amp; Mặt Sau CCCD (Chip SIM đồng / Dấu mộc đỏ, đen / Dải mã vạch)</span>
                         </label>
                         <button class="btn btn-sm btn-primary" onclick="document.getElementById('quickBatchInput').click()">
                             <svg width="14" height="14"><use href="#ico-upload"/></svg>
@@ -1145,18 +1158,24 @@
                             </button>
                         </div>
                         <div class="panel-body">
-                            <div class="preview-topbar">
+                            <div class="preview-topbar" style="flex-wrap:wrap; gap:8px;">
                                 <span id="layoutOrderText" class="preview-desc">Mặt trước (trên) • Mặt sau (dưới)</span>
-                                <div class="lg-segmented">
-                                    <button id="btnOrientPortrait" class="lg-seg-btn active" style="padding:5px 11px; font-size:11.5px;" onclick="setA4Orientation('portrait')">A4 Dọc</button>
-                                    <button id="btnOrientLandscape" class="lg-seg-btn" style="padding:5px 11px; font-size:11.5px;" onclick="setA4Orientation('landscape')">A4 Ngang</button>
+                                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                    <div class="lg-segmented">
+                                        <button type="button" id="btnArrangeVertical" class="lg-seg-btn active" style="padding:5px 10px; font-size:11.3px;" onclick="setDualCardArrangement('vertical')">↕ Hàng dọc</button>
+                                        <button type="button" id="btnArrangeHorizontal" class="lg-seg-btn" style="padding:5px 10px; font-size:11.3px;" onclick="setDualCardArrangement('horizontal')">↔ Hàng ngang</button>
+                                    </div>
+                                    <div class="lg-segmented">
+                                        <button type="button" id="btnOrientPortrait" class="lg-seg-btn active" style="padding:5px 10px; font-size:11.3px;" onclick="setA4Orientation('portrait')">A4 Dọc</button>
+                                        <button type="button" id="btnOrientLandscape" class="lg-seg-btn" style="padding:5px 10px; font-size:11.3px;" onclick="setA4Orientation('landscape')">A4 Ngang</button>
+                                    </div>
                                 </div>
                             </div>
 
                             <div class="a4-mat">
                                 <div id="a4PreviewPaper" class="a4-paper-preview portrait"></div>
                                 <div id="a4PreviewCaption" class="a4-caption">
-                                    A4 Dọc • Kích thước: 85.6 × 54.0 mm (Tỷ lệ 100%)
+                                    A4 Dọc • Xếp hàng dọc • Kích thước: 85.6 × 54.0 mm (100%)
                                 </div>
                             </div>
                         </div>
@@ -1218,8 +1237,8 @@
                                     </select>
                                 </div>
                                 <div class="field-row">
-                                    <label for="cfgMarginPadPct">Nới viền (%):</label>
-                                    <input type="number" id="cfgMarginPadPct" class="input-num" value="1.2" step="0.2" min="0" max="10" oninput="onConfigParamChange()">
+                                    <label for="cfgMarginPadPct">Cắt sát viền (%):</label>
+                                    <input type="number" id="cfgMarginPadPct" class="input-num" value="-0.8" step="0.2" min="-3" max="10" oninput="onConfigParamChange()">
                                 </div>
 
                                 <div class="field-row config-full">
@@ -2191,7 +2210,7 @@
                                 Quét &amp; Ghép Tài Liệu A4 Rõ Nét, Ghép 2 Mặt CCCD &amp; Hộ Chiếu, Biên Tập Toàn Năng, OCR 41 Ngôn Ngữ &amp; PDF Offline
                             </div>
                         </div>
-                        <span id="aboutVersionBadge" class="status-chip loaded" style="font-size:12.5px; font-weight:800;">Phiên bản 5.1.0</span>
+                        <span id="aboutVersionBadge" class="status-chip loaded" style="font-size:12.5px; font-weight:800;">Phiên bản 5.2.0</span>
                     </div>
                     <div class="app-about-copyright" id="aboutCopyrightText">
                         <strong>Bản quyền:</strong> Copyright © Tiến Phạm — Ban QLDA ĐTXD công trình Nông Nghiệp — Thành Phố Đồng Nai.
@@ -2201,12 +2220,12 @@
                 <div class="update-version-strip">
                     <div class="update-ver-box">
                         <span class="update-ver-label">Phiên bản hiện tại</span>
-                        <strong id="updCurrentVerText" class="update-ver-num">5.1.0</strong>
+                        <strong id="updCurrentVerText" class="update-ver-num">5.2.0</strong>
                     </div>
                     <div style="font-size:18px; font-weight:800; color:var(--text-muted);">→</div>
                     <div class="update-ver-box">
                         <span class="update-ver-label">Phiên bản mới nhất</span>
-                        <strong id="updLatestVerText" class="update-ver-num" style="color:var(--accent-emerald);">5.1.0</strong>
+                        <strong id="updLatestVerText" class="update-ver-num" style="color:var(--accent-emerald);">5.2.0</strong>
                     </div>
                     <span id="updStatusBadge" class="status-chip loaded ml-auto">Đang là bản mới nhất</span>
                 </div>

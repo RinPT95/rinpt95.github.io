@@ -1,13 +1,13 @@
 /**
- * ScannerRin v5.1.0 — Main Application Controller (iOS & Android Mobile App + PC Hub Edition)
+ * ScannerRin v5.2.0 — Main Application Controller (iOS & Android Mobile App + PC Hub Edition)
  * [LOCKED & VERIFIED] Prismatic Liquid Glass Mobile Scanner App (APK / iOS) & PC Document Hub Engine
  *
  * Modules:
  * 1. Adaptive Per-Phone Device Detector (Compact/Standard/Large/Tablet Mobile App Shell vs PC Full Studio)
  * 2. 3-Pillar Hub Architecture: Các tài liệu (Docs Hub) | Bàn làm việc (Studio) | Hành động (3-Tab Action Center)
  * 3. Multi-Format High-DPI Offline Decoder (JPG, PNG, WebP, iPhone HEIC/HEIF, Multi-Page PDF, Word/Excel)
- * 4. Smart A4 Document Scanner (Default ISO A4 210×297 + AI 4-Corner + Immediate Save/Share/Print Action Bar)
- * 5. Distortion-Free 2-Sided CCCD / Passport 1:1 Millimeter Composer (True 85.6×53.98mm Aspect + Auto Front/Back AI)
+ * 4. Smart A4 Document Scanner (Studio HD 2D Illumination Flattening + 100% Borderless 0mm PDF/Print Export)
+ * 5. Distortion-Free 2-Sided CCCD / Passport 1:1 Millimeter Composer (Single-Side Smart Pairing + Smooth 3.18mm Rounded Corners + Horizontal/Vertical Layout)
  * 6. Multi-Mode Fullscreen Camera Studio (Passport, Document, 1/2-Sided ID Card, +10 Pages Batch, Extract Text)
  * 7. EditorSuite Annotation & Privacy Studio (Optical Highlighter, Mosaic/Gaussian Blur, Hide/Redact, Text + 400% Zoom)
  * 8. RinPDF 3-Band Smart PDF Compression, Clean Space-Named Multi-Format Exporter (0% '_' underscores)
@@ -26,7 +26,7 @@
             : 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
 
-    const APP_VERSION = '5.1.0';
+    const APP_VERSION = '5.2.0';
 
     const PRESETS = {
         cccd_exact:     { w: 85.6,  h: 53.98, rounded: true  },
@@ -52,7 +52,9 @@
             brightness: 0,
             contrast: 0,
             filename: '',
-            detectedLabel: ''
+            detectedLabel: '',
+            classifyScore: 0,
+            classifyObj: null
         };
     }
 
@@ -101,6 +103,7 @@
         // Mode 2: Dual-Side Document / ID Card Composer
         activeStage: 'front',
         orientation: 'portrait',
+        dualArrange: 'vertical',
         front: createEmptyDualSlot(),
         back: createEmptyDualSlot(),
         config: {
@@ -111,7 +114,7 @@
             gapMm: 10.0,
             topMarginMm: 22.0,
             dpi: 300,
-            marginPadPct: 1.2,
+            marginPadPct: -0.8,
             roundedCorners: true,
             cutGuide: false
         },
@@ -540,7 +543,7 @@
         let aspectMode = 'a4_auto';
 
         if (autoScan && !isFromPdf) {
-            const aiRes = VisionAI.detectDocumentQuadCanvas(raw, { padPct: -0.7, modeHint: 'a4_auto' });
+            const aiRes = VisionAI.detectDocumentQuadCanvas(raw, { padPct: -0.95, modeHint: 'a4_auto' });
             corners = aiRes.corners;
             confidence = aiRes.confidence;
             paperType = aiRes.detectedPaperType;
@@ -610,7 +613,7 @@
             aspectInfo.targetH,
             true
         );
-        pageObj.beforeDataUrl = pageObj.warpedCanvas.toDataURL('image/jpeg', 0.88);
+        pageObj.beforeDataUrl = pageObj.warpedCanvas.toDataURL('image/jpeg', 0.90);
 
         if (runAutoContentDeskew) {
             pageObj.fineRotate = VisionAI.detectTextDeskewCanvas(pageObj.warpedCanvas, 5.5);
@@ -625,7 +628,7 @@
             contrast: pageObj.contrast,
             omniFix: pageObj.omniFix
         });
-        pageObj.dataUrl = pageObj.processedCanvas.toDataURL('image/jpeg', 0.96);
+        pageObj.dataUrl = pageObj.processedCanvas.toDataURL('image/jpeg', 0.97);
     }
 
     function getSelectedA4Page() {
@@ -1038,6 +1041,11 @@
             corners = rotateQuadPoints90(corners, origW, origH, -90);
         }
 
+        // AI Precision Residual Border Shaver: automatically trims any dark/contrasting desk margin slivers left on edges
+        if (autoScan && VisionAI.trimCardResidualBorderCanvas && (detected || warpRes.mode === 'guide_roi' || warpRes.mode.startsWith('precropped'))) {
+            VisionAI.trimCardResidualBorderCanvas(warped, 0.028);
+        }
+
         let classify = VisionAI.classifyCccdSideCanvas ? VisionAI.classifyCccdSideCanvas(warped) : null;
 
         // If AI detects the CCCD was photographed upside-down (180°), automatically upright both source & warped card
@@ -1065,6 +1073,8 @@
         slot.warpedCanvas = prep.warped;
         slot.filename = (filename || '').replace(/_+/g, ' ');
         slot.detectedLabel = customBadgeLabel || '';
+        slot.classifyScore = Number(prep.classify?.score ?? 0);
+        slot.classifyObj = prep.classify || null;
         slot.fineRotate = prep.fineRotate;
         slot.brightness = 0;
         slot.contrast = 0;
@@ -1075,22 +1085,118 @@
         reprocessSlotAndRender(side);
     }
 
+    function moveDualSlotContent(fromSide, toSide, overrideBadgeLabel = '') {
+        const src = appState[fromSide];
+        const dst = appState[toSide];
+        if (!src || !src.warpedCanvas) return;
+        dst.originalCanvas = src.originalCanvas ? cloneCanvas(src.originalCanvas) : null;
+        dst.rawCanvas = src.rawCanvas ? cloneCanvas(src.rawCanvas) : null;
+        dst.corners = src.corners ? src.corners.map(p => ({ x: p.x, y: p.y })) : null;
+        dst.quadDetected = src.quadDetected;
+        dst.warpedCanvas = cloneCanvas(src.warpedCanvas);
+        dst.filename = src.filename;
+        dst.detectedLabel = overrideBadgeLabel || src.detectedLabel;
+        dst.classifyScore = src.classifyScore;
+        dst.classifyObj = src.classifyObj;
+        dst.fineRotate = src.fineRotate;
+        dst.bgMode = src.bgMode;
+        dst.brightness = src.brightness;
+        dst.contrast = src.contrast;
+        syncSlotControlsUI(toSide);
+        reprocessSlotAndRender(toSide);
+    }
+
+    function getNextSmartDualTargetSide(preferredSide = 'front') {
+        const hasFront = Boolean(appState.front.processedCanvas);
+        const hasBack = Boolean(appState.back.processedCanvas);
+        if (hasFront && !hasBack) return 'back';
+        if (!hasFront && hasBack) return 'front';
+        return preferredSide === 'back' ? 'back' : 'front';
+    }
+
     function loadCanvasIntoSlot(side, canvas, filename = '', options = {}) {
         const prep = prepareAndDewarpDualCard(canvas, options);
-        const label = (isCccdAutoClassifyEnabled() && prep.classify && prep.classify.confidence >= 0.56)
+        const label = (isCccdAutoClassifyEnabled() && prep.classify && (prep.classify.confidence >= 0.50 || Math.abs(prep.classify.score) >= 5))
             ? prep.classify.summaryLabel
             : '';
         commitPreparedCardToSlot(side, prep, filename, label);
     }
 
+    /**
+     * Smart Single-Side-at-a-Time (scan từng mặt 1) & Auto-Classification CCCD Router:
+     * - Recognizes Mặt Trước (Ảnh đại diện / Mã QR / Quốc huy) vs Mặt Sau (Chip SIM đồng / Mộc đỏ, đen / Dải mã vạch, MRZ).
+     * - When scanning 1 side at a time (e.g. Mặt 1 first, then Mặt 2 second), NEVER overwrites the already-scanned 1st side
+     *   while the other slot is empty, and cross-ranks both cards' landmark scores so Front & Back always land in exact slots!
+     */
     function ingestAndAutoRouteCccdCanvas(canvas, filename = '', preferredSide = 'front', options = {}) {
         const prep = prepareAndDewarpDualCard(canvas, options);
+        const hasFront = Boolean(appState.front.processedCanvas);
+        const hasBack = Boolean(appState.back.processedCanvas);
+        const autoClassify = isCccdAutoClassifyEnabled() && Boolean(prep.classify);
+        const newScore = Number(prep.classify?.score ?? 0);
+        const f = prep.classify?.features || {};
+        const hasAnyLandmark = Boolean(
+            f.hasPortrait || f.hasQrCode || f.hasEmblem ||
+            f.hasSimChip || f.hasRedStamp || f.hasBlackStamp || f.hasMrz
+        );
+
         let targetSide = preferredSide === 'back' ? 'back' : 'front';
         let label = '';
+        let swappedExisting = false;
 
-        if (isCccdAutoClassifyEnabled() && prep.classify && prep.classify.confidence >= 0.56) {
-            targetSide = prep.classify.side;
-            label = prep.classify.summaryLabel;
+        if (!hasFront && !hasBack) {
+            // 1st scanned card: classify immediately into Front or Back if landmarks or net score are present
+            if (autoClassify && (hasAnyLandmark || Math.abs(newScore) >= 4)) {
+                targetSide = prep.classify.side;
+                label = prep.classify.summaryLabel;
+            }
+        } else if (hasFront !== hasBack && !options.forceOverwriteSide) {
+            // 2nd card scanned one-by-one: guarantee BOTH slots get populated and cross-rank Front vs Back accurately!
+            const occupiedSide = hasFront ? 'front' : 'back';
+            const emptySide = hasFront ? 'back' : 'front';
+
+            if (autoClassify) {
+                const existingScore = Number(appState[occupiedSide].classifyScore ?? (occupiedSide === 'front' ? 6 : -6));
+                if (occupiedSide === 'front') {
+                    // Existing card is in Front. Only move existing Front -> Back if the new card is significantly MORE Front-like!
+                    if (newScore > existingScore + 8 && prep.classify.side === 'front') {
+                        const movedLbl = appState.front.classifyObj?.side === 'back'
+                            ? appState.front.classifyObj.summaryLabel
+                            : 'Mặt Sau CCCD';
+                        moveDualSlotContent('front', 'back', movedLbl);
+                        targetSide = 'front';
+                        label = prep.classify.summaryLabel || 'Mặt Trước CCCD';
+                        swappedExisting = true;
+                    } else {
+                        targetSide = 'back';
+                        label = prep.classify.side === 'back' ? prep.classify.summaryLabel : 'Mặt Sau CCCD';
+                    }
+                } else {
+                    // Existing card is in Back. Only move existing Back -> Front if the new card is significantly MORE Back-like!
+                    if (newScore < existingScore - 8 && prep.classify.side === 'back') {
+                        const movedLbl = appState.back.classifyObj?.side === 'front'
+                            ? appState.back.classifyObj.summaryLabel
+                            : 'Mặt Trước CCCD';
+                        moveDualSlotContent('back', 'front', movedLbl);
+                        targetSide = 'back';
+                        label = prep.classify.summaryLabel || 'Mặt Sau CCCD';
+                        swappedExisting = true;
+                    } else {
+                        targetSide = 'front';
+                        label = prep.classify.side === 'front' ? prep.classify.summaryLabel : 'Mặt Trước CCCD';
+                    }
+                }
+            } else {
+                targetSide = emptySide;
+            }
+        } else {
+            // Both slots already occupied (or explicit slot overwrite requested)
+            if (autoClassify && !options.forceOverwriteSide && (hasAnyLandmark || Math.abs(newScore) >= 6)) {
+                targetSide = prep.classify.side;
+                label = prep.classify.summaryLabel;
+            } else if (autoClassify && prep.classify) {
+                label = prep.classify.summaryLabel;
+            }
         }
 
         commitPreparedCardToSlot(targetSide, prep, filename, label);
@@ -1098,11 +1204,10 @@
         document.getElementById('stage_front')?.classList.toggle('active-paste-target', targetSide === 'front');
         document.getElementById('stage_back')?.classList.toggle('active-paste-target', targetSide === 'back');
         if (appState.device.effectiveLayout === 'mobile') {
-            // If both Front & Back are now ready, show the combined A4 & Export pane; otherwise show active scanned card
             const bothReady = Boolean(appState.front.processedCanvas && appState.back.processedCanvas);
             switchMobileDualPane(bothReady ? 'preview' : targetSide);
         }
-        return { targetSide, classify: prep.classify, label };
+        return { targetSide, classify: prep.classify, label, swappedExisting };
     }
 
     function reprocessSlotAndRender(side) {
@@ -1120,7 +1225,14 @@
             contrast: slot.contrast,
             surfaceHint: 'card'
         });
-        slot.finalDataUrl = slot.processedCanvas.toDataURL('image/jpeg', 0.96);
+
+        // Smooth 4x4 Supersampled Rounded Corners (r = 3.18 mm) — cleanly removes outer dark desk corner triangles!
+        if (appState.config.roundedCorners && VisionAI.applySmoothRoundedCornersCanvas) {
+            const radiusPx = Math.round((3.18 / Math.max(20, appState.config.widthMm)) * slot.processedCanvas.width);
+            VisionAI.applySmoothRoundedCornersCanvas(slot.processedCanvas, radiusPx);
+        }
+
+        slot.finalDataUrl = slot.processedCanvas.toDataURL('image/jpeg', 0.97);
 
         const canvas = document.getElementById('canvas_' + side);
         canvas.width = slot.processedCanvas.width;
@@ -1441,21 +1553,70 @@
        6. DUAL MODE A4 MILLIMETER LAYOUT & REAL-TIME PREVIEW
        ========================================================================= */
 
-    function setA4Orientation(orient) {
-        appState.orientation = orient;
-        document.getElementById('btnOrientPortrait').classList.toggle('active', orient === 'portrait');
-        document.getElementById('btnOrientLandscape').classList.toggle('active', orient === 'landscape');
+    function syncDualArrangementButtonsUI() {
+        const isHoriz = appState.dualArrange === 'horizontal';
+        const isPortPaper = appState.orientation === 'portrait';
+
+        document.getElementById('btnQuickArrangeVert')?.classList.toggle('active', !isHoriz);
+        document.getElementById('btnQuickArrangeHoriz')?.classList.toggle('active', isHoriz);
+        document.getElementById('btnArrangeVertical')?.classList.toggle('active', !isHoriz);
+        document.getElementById('btnArrangeHorizontal')?.classList.toggle('active', isHoriz);
+
+        document.getElementById('btnOrientPortrait')?.classList.toggle('active', isPortPaper);
+        document.getElementById('btnOrientLandscape')?.classList.toggle('active', !isPortPaper);
 
         const paper = document.getElementById('a4PreviewPaper');
-        paper.classList.toggle('portrait', orient === 'portrait');
-        paper.classList.toggle('landscape', orient === 'landscape');
+        if (paper) {
+            paper.classList.toggle('portrait', isPortPaper);
+            paper.classList.toggle('landscape', !isPortPaper);
+        }
 
-        document.getElementById('layoutOrderText').textContent =
-            orient === 'portrait'
-                ? 'Mặt trước (trên) • Mặt sau (dưới)'
-                : 'Mặt trước (trái) • Mặt sau (phải)';
+        const orderTxt = document.getElementById('layoutOrderText');
+        if (orderTxt) {
+            orderTxt.textContent = isHoriz
+                ? 'Xếp hàng ngang: Mặt trước (trái) • Mặt sau (phải)'
+                : 'Xếp hàng dọc: Mặt trước (trên) • Mặt sau (dưới)';
+        }
+    }
 
-        updateDynamicPrintPageStyle(orient);
+    function setDualCardArrangement(arrangeMode) {
+        const nextArrange = arrangeMode === 'horizontal' ? 'horizontal' : 'vertical';
+        appState.dualArrange = nextArrange;
+
+        const scale = appState.config.scalePct / 100;
+        const cardW = appState.config.widthMm * scale;
+        const cardH = appState.config.heightMm * scale;
+        const gap = appState.config.gapMm;
+
+        // Standard CCCD (85.6*2 + 10 = 181.2mm) fits side-by-side on Portrait A4 (210mm).
+        // Wide documents like Passport (125*2 + 10 = 260mm > 204mm) auto-switch to Landscape A4 (297mm) when horizontal!
+        if (nextArrange === 'horizontal' && (cardW * 2 + gap > 204) && appState.orientation === 'portrait') {
+            appState.orientation = 'landscape';
+            updateDynamicPrintPageStyle('landscape');
+        } else if (nextArrange === 'vertical' && (appState.config.topMarginMm + cardH * 2 + gap > 204) && appState.orientation === 'landscape') {
+            appState.orientation = 'portrait';
+            updateDynamicPrintPageStyle('portrait');
+        }
+
+        syncDualArrangementButtonsUI();
+        renderA4PreviewAndPrintDom();
+    }
+
+    function setA4Orientation(orient) {
+        appState.orientation = orient === 'landscape' ? 'landscape' : 'portrait';
+        const scale = appState.config.scalePct / 100;
+        const cardW = appState.config.widthMm * scale;
+        const cardH = appState.config.heightMm * scale;
+        const gap = appState.config.gapMm;
+
+        if (appState.orientation === 'portrait' && appState.dualArrange === 'horizontal' && (cardW * 2 + gap > 204)) {
+            appState.dualArrange = 'vertical';
+        } else if (appState.orientation === 'landscape' && appState.dualArrange === 'vertical' && (appState.config.topMarginMm + cardH * 2 + gap > 204)) {
+            appState.dualArrange = 'horizontal';
+        }
+
+        syncDualArrangementButtonsUI();
+        updateDynamicPrintPageStyle(appState.orientation);
         renderA4PreviewAndPrintDom();
     }
 
@@ -1495,12 +1656,19 @@
     }
 
     function onConfigParamChange() {
+        const prevRounded = appState.config.roundedCorners;
         appState.config.gapMm = Math.max(0, parseFloat(document.getElementById('cfgGapMm').value) || 0);
         appState.config.topMarginMm = Math.max(0, parseFloat(document.getElementById('cfgTopMarginMm').value) || 0);
         appState.config.dpi = parseInt(document.getElementById('cfgDpi').value, 10) || 300;
-        appState.config.marginPadPct = Math.max(0, parseFloat(document.getElementById('cfgMarginPadPct').value) || 0);
+        const rawPad = parseFloat(document.getElementById('cfgMarginPadPct').value);
+        appState.config.marginPadPct = Math.max(-3, Math.min(10, Number.isFinite(rawPad) ? rawPad : -0.8));
         appState.config.roundedCorners = document.getElementById('cfgRoundedCorners').checked;
         appState.config.cutGuide = document.getElementById('cfgCutGuide').checked;
+
+        if (prevRounded !== appState.config.roundedCorners) {
+            if (appState.front.warpedCanvas) reprocessSlotAndRender('front');
+            if (appState.back.warpedCanvas) reprocessSlotAndRender('back');
+        }
         renderA4PreviewAndPrintDom();
     }
 
@@ -1513,16 +1681,15 @@
                     isDetected: Boolean(slot.quadDetected),
                     useBicubic: true
                 }).canvas;
+                if (appState.config.marginPadPct <= 0 && slot.quadDetected && VisionAI.trimCardResidualBorderCanvas) {
+                    VisionAI.trimCardResidualBorderCanvas(slot.warpedCanvas, 0.028);
+                }
                 reprocessSlotAndRender(side);
             }
         });
     }
 
     function computeDualA4LayoutMm() {
-        const isPortrait = appState.orientation === 'portrait';
-        const pageW = isPortrait ? 210 : 297;
-        const pageH = isPortrait ? 297 : 210;
-
         const scale = appState.config.scalePct / 100;
         const cardW = appState.config.widthMm * scale;
         const cardH = appState.config.heightMm * scale;
@@ -1530,25 +1697,37 @@
         const topM  = appState.config.topMarginMm;
         const radiusMm = appState.config.roundedCorners ? (3.18 * scale) : 0;
 
+        const arrange = appState.dualArrange === 'horizontal' ? 'horizontal' : 'vertical';
+        let isPortrait = appState.orientation === 'portrait';
+        if (arrange === 'horizontal' && (cardW * 2 + gap > 204)) {
+            isPortrait = false;
+        }
+        const pageW = isPortrait ? 210 : 297;
+        const pageH = isPortrait ? 297 : 210;
+
         let frontPos, backPos;
-        if (isPortrait) {
+        if (arrange === 'vertical') {
             const leftX = (pageW - cardW) / 2;
             frontPos = { x: leftX, y: topM };
             backPos  = { x: leftX, y: topM + cardH + gap };
         } else {
             const totalRowW = cardW * 2 + gap;
-            const startX = (pageW - totalRowW) / 2;
+            const startX = Math.max(2, (pageW - totalRowW) / 2);
             frontPos = { x: startX, y: topM };
             backPos  = { x: startX + cardW + gap, y: topM };
         }
 
-        return { pageW, pageH, cardW, cardH, radiusMm, frontPos, backPos, isPortrait };
+        return { pageW, pageH, cardW, cardH, radiusMm, frontPos, backPos, isPortrait, arrange };
     }
 
     function renderA4PreviewAndPrintDom() {
         const paper = document.getElementById('a4PreviewPaper');
         if (!paper) return;
         const layout = computeDualA4LayoutMm();
+        paper.classList.toggle('portrait', layout.isPortrait);
+        paper.classList.toggle('landscape', !layout.isPortrait);
+        syncDualArrangementButtonsUI();
+
         const scalePxPerMm = (paper.clientWidth || 224) / layout.pageW;
 
         const makePreviewSlot = (pos, dataUrl, label) => {
@@ -1559,7 +1738,7 @@
             const radPx     = (layout.radiusMm * scalePxPerMm).toFixed(2);
             const borderCss = appState.config.cutGuide
                 ? 'border: 1px dashed #64748b;'
-                : (dataUrl ? 'border: 0.5px solid rgba(148,163,184,0.45);' : '');
+                : (dataUrl ? 'border: 0.5px solid rgba(148,163,184,0.35);' : '');
 
             if (dataUrl) {
                 return `<div class="a4-card-slot" style="left:${leftPct}%;top:${topPct}%;width:${widthPct}%;height:${heightPct}%;border-radius:${radPx}px;${borderCss}"><img src="${dataUrl}" alt="${label}"></div>`;
@@ -1574,8 +1753,9 @@
             (showBackSlot ? makePreviewSlot(layout.backPos, appState.back.finalDataUrl, 'Mặt sau') : '');
 
         const orientLabel = layout.isPortrait ? 'A4 Dọc' : 'A4 Ngang';
+        const arrangeLabel = layout.arrange === 'horizontal' ? 'Xếp hàng ngang' : 'Xếp hàng dọc';
         document.getElementById('a4PreviewCaption').textContent =
-            `${orientLabel} • Kích thước: ${layout.cardW.toFixed(1)} × ${layout.cardH.toFixed(1)} mm (${appState.config.scalePct.toFixed(0)}%)`;
+            `${orientLabel} • ${arrangeLabel} • Kích thước: ${layout.cardW.toFixed(1)} × ${layout.cardH.toFixed(1)} mm (${appState.config.scalePct.toFixed(0)}%)`;
 
         if (appState.mode === 'dual') {
             buildDualPrintAreaDom(layout);
@@ -1801,7 +1981,14 @@
                 : (appState.config.preset === 'passport' ? 'passport' : 'id_card')
         );
         selectCameraPresetMode(inferredPreset, true);
-        if (target === 'back') appState.cameraTarget = 'back';
+        if (target === 'front' || target === 'back') {
+            appState.cameraTarget = target;
+            // If 1 CCCD side is already scanned and user opens camera to scan the remaining side 1-by-1, default to 'one' side capture
+            const hasOneSideOnly = Boolean(appState.front.processedCanvas) !== Boolean(appState.back.processedCanvas);
+            if (inferredPreset === 'id_card' && hasOneSideOnly) {
+                setCameraIdSidesMode('one');
+            }
+        }
 
         setCameraLockedVisualState(false);
         syncCameraBatchTrayUI();
@@ -2693,33 +2880,49 @@
         indices.forEach((origIdx, outIdx) => {
             const page = appState.multiPages[origIdx];
             const c = page.processedCanvas;
+            const imgRatio = c.width / Math.max(1, c.height);
             let pageOrient = orientOpt;
             if (orientOpt === 'auto') {
                 pageOrient = c.width > c.height ? 'landscape' : 'portrait';
             }
-            const pageW = pageOrient === 'landscape' ? 297 : 210;
-            const pageH = pageOrient === 'landscape' ? 210 : 297;
+            const stdW = pageOrient === 'landscape' ? 297 : 210;
+            const stdH = pageOrient === 'landscape' ? 210 : 297;
+            const stdRatio = stdW / stdH;
+
+            // 100% Borderless Scanned Page Export (0% added outer white frame, 0% content stretch):
+            // - Standard A4 pages (~1:1.414) fill exact 210x297 / 297x210 mm edge-to-edge (dx=0, dy=0)
+            // - Custom free-ratio pages with marginMm === 0 size the PDF page media box to exact [pageW, pageW / imgRatio] mm!
+            const isBorderless = marginMm <= 0.01;
+            const isNearA4Ratio = Math.abs(imgRatio - stdRatio) / stdRatio <= 0.035;
+            let pageW = stdW;
+            let pageH = stdH;
+            let pageFormat = 'a4';
+
+            if (isBorderless && fitMode !== 'fill' && !isNearA4Ratio) {
+                pageW = stdW;
+                pageH = Math.max(40, Number((stdW / imgRatio).toFixed(2)));
+                pageOrient = pageW > pageH ? 'landscape' : 'portrait';
+                pageFormat = [pageW, pageH];
+            }
 
             if (outIdx === 0) {
                 doc = window.PdfToolbox
-                    ? PdfToolbox.createConfiguredJsPdf(jsPDF, pageOrient, { userPassword: password })
-                    : new jsPDF({ orientation: pageOrient, unit: 'mm', format: 'a4', compress: true });
+                    ? PdfToolbox.createConfiguredJsPdf(jsPDF, pageOrient, { userPassword: password, format: pageFormat })
+                    : new jsPDF({ orientation: pageOrient, unit: 'mm', format: pageFormat, compress: true });
             } else {
-                doc.addPage('a4', pageOrient);
+                doc.addPage(pageFormat, pageOrient);
             }
 
-            const availW = Math.max(10, pageW - marginMm * 2);
-            const availH = Math.max(10, pageH - marginMm * 2);
-            const imgRatio = c.width / c.height;
-            const boxRatio = availW / availH;
-
             let drawW, drawH, dx, dy;
-            if (fitMode === 'fill') {
+            if (fitMode === 'fill' || isBorderless) {
                 drawW = pageW;
                 drawH = pageH;
                 dx = 0;
                 dy = 0;
             } else {
+                const availW = Math.max(10, pageW - marginMm * 2);
+                const availH = Math.max(10, pageH - marginMm * 2);
+                const boxRatio = availW / availH;
                 if (imgRatio > boxRatio) {
                     drawW = availW;
                     drawH = availW / imgRatio;
@@ -2890,25 +3093,31 @@
         const orientOpt = document.getElementById('mpOrient').value;
         const fitMode   = document.getElementById('mpFitMode').value;
         const marginMm  = Math.max(0, parseFloat(document.getElementById('mpMarginMm').value) || 0);
-        const effectiveOrient = orientOpt === 'landscape' ? 'landscape' : 'portrait';
+        const firstPage = appState.multiPages[0];
+        const effectiveOrient = orientOpt === 'auto'
+            ? (firstPage && firstPage.processedCanvas && firstPage.processedCanvas.width > firstPage.processedCanvas.height ? 'landscape' : 'portrait')
+            : (orientOpt === 'landscape' ? 'landscape' : 'portrait');
         updateDynamicPrintPageStyle(effectiveOrient);
 
         const pageW = effectiveOrient === 'landscape' ? 297 : 210;
         const pageH = effectiveOrient === 'landscape' ? 210 : 297;
+        const stdRatio = pageW / pageH;
+        const isBorderless = marginMm <= 0.01;
         const printArea = document.getElementById('print-area');
 
         printArea.innerHTML = appState.multiPages.map(page => {
             const c = page.processedCanvas;
-            if (fitMode === 'fill') {
+            const imgRatio = c.width / Math.max(1, c.height);
+            const isNearA4 = Math.abs(imgRatio - stdRatio) / stdRatio <= 0.035;
+            if (fitMode === 'fill' || (isBorderless && isNearA4)) {
                 return `
                     <div class="print-sheet ${effectiveOrient}">
-                        <img src="${page.dataUrl}" style="width:100%; height:100%; object-fit:cover; display:block;">
+                        <img src="${page.dataUrl}" style="width:100%; height:100%; object-fit:fill; display:block;">
                     </div>
                 `;
             }
             const availW = pageW - marginMm * 2;
             const availH = pageH - marginMm * 2;
-            const imgRatio = c.width / c.height;
             let drawW, drawH;
             if (imgRatio > availW / availH) {
                 drawW = availW;
@@ -2935,7 +3144,7 @@
             return;
         }
         prepareMultiModePrintArea();
-        setStatus(`Đang mở hộp thoại in ${appState.multiPages.length} trang A4 chuẩn 1:1...`);
+        setStatus(`Đang mở hộp thoại in ${appState.multiPages.length} trang A4 tràn khít 100%...`);
         setTimeout(() => window.print(), 90);
     }
 
@@ -2945,7 +3154,7 @@
             return;
         }
         const layout = computeDualA4LayoutMm();
-        updateDynamicPrintPageStyle(appState.orientation);
+        updateDynamicPrintPageStyle(layout.isPortrait ? 'portrait' : 'landscape');
         buildDualPrintAreaDom(layout);
         setStatus('Đang mở hộp thoại in A4 chuẩn 1:1 (Chọn Tỷ lệ 100% và Lề: Không có)...');
         setTimeout(() => window.print(), 90);
@@ -2959,7 +3168,7 @@
         if (appState.mode === 'a4') {
             document.getElementById('a4FilesInput').click();
         } else {
-            const target = appState.mobileDualPane === 'back' ? 'back' : 'front';
+            const target = getNextSmartDualTargetSide(appState.mobileDualPane === 'back' ? 'back' : 'front');
             document.getElementById('fileInput_' + target).click();
         }
     }
@@ -2976,7 +3185,7 @@
         if (appState.mode === 'a4') {
             triggerSmartCamera('a4');
         } else {
-            const target = appState.mobileDualPane === 'back' ? 'back' : 'front';
+            const target = getNextSmartDualTargetSide(appState.mobileDualPane === 'back' ? 'back' : 'front');
             triggerSmartCamera(target);
         }
     }
@@ -4591,6 +4800,15 @@
     const _localDefaultReleaseDate = '2026-12-20';
     const _localVersionHistory = [
         {
+            version: '5.2.0',
+            releasedAt: '2026-12-20',
+            items: [
+                'Nâng cấp chất lượng quét A4 Studio HD sắc nét, làm sạch đồng đều nền giấy 4 góc giữ nguyên mực ký màu và xuất file PDF/In tràn khít 100% trang giấy gốc (0% viền trắng thừa bên ngoài).',
+                'Cải tiến AI quét từng mặt CCCD tự động phân loại & điền chuẩn 2 mặt (Mặt Trước: Ảnh đại diện, Mã QR; Mặt Sau: Chip SIM đồng, Dấu mộc đỏ/đen, Dải mã vạch/MRZ dưới) không ghi đè mặt đã quét.',
+                'Tự động cắt sát sạch viền nền CCCD, bo góc tròn mượt chuẩn thẻ 3.18 mm và bổ sung nút chọn Xếp hàng dọc / Xếp hàng ngang CCCD khi in & xuất file.'
+            ]
+        },
+        {
             version: '5.1.0',
             releasedAt: '2026-12-20',
             items: [
@@ -4864,7 +5082,7 @@
         }
     }
 
-    async function simulateGithubUpdatePreview(mockVer = '5.1.0') {
+    async function simulateGithubUpdatePreview(mockVer = '5.2.0') {
         if (!window.AutoUpdater) return null;
         _githubBannerDismissed = false;
         const res = await AutoUpdater.checkForGithubUpdate(APP_VERSION, {
@@ -5083,7 +5301,7 @@
             document.getElementById('cfgPreset').value = 'cccd_exact';
             switchAppMode('dual');
             if (isMobile) {
-                openCameraModal('front', 'id_card');
+                openCameraModal(getNextSmartDualTargetSide('front'), 'id_card');
             } else {
                 switchMainNav('studio');
                 document.getElementById('quickBatchInput')?.click();
@@ -6035,7 +6253,7 @@
         let sheetW, sheetH;
         const cardsToDraw = [];
         if (hasFront && hasBack) {
-            if (layout.isPortrait) {
+            if (layout.arrange !== 'horizontal') {
                 sheetW = cardPxW + padPx * 2;
                 sheetH = cardPxH * 2 + gapPx + padPx * 2;
                 cardsToDraw.push({ canvas: appState.front.processedCanvas, x: padPx, y: padPx });
@@ -6489,7 +6707,7 @@
         unlockAppWithBiometric,
         togglePrivacyPolicyCard,
         shareScannerRinApp,
-        // v5.1 Immediate Post-Scan Action Bars & True-Aspect CCCD / OCR Export
+        // v5.1 & v5.2 Immediate Post-Scan Action Bars, Single-Side CCCD Pairing & Horizontal/Vertical CCCD Arrangement
         syncDualPostScanActionBar,
         focusDualSideForEdit,
         triggerDualQuickAddSide,
@@ -6497,6 +6715,10 @@
         shareDualComposedImage,
         exportCurrentOcrOrPagePdf,
         shareOcrTextOrPdf,
-        printFromOcrModal
+        printFromOcrModal,
+        setDualCardArrangement,
+        getNextSmartDualTargetSide,
+        ingestAndAutoRouteCccdCanvas,
+        computeDualA4LayoutMm
     });
 })();

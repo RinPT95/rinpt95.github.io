@@ -158,7 +158,7 @@
     }
 
     const RINPDF_COMPRESS_PRESETS = {
-        high_quality: { maxDpi: 300, jpegQuality: 0.94, reductionBand: '5–10%', label: 'Nét gốc (Giảm nhẹ 5–10%)' },
+        high_quality: { maxDpi: 350, jpegQuality: 0.96, reductionBand: '5–10%', label: 'Studio HD sắc nét (350 DPI)' },
         low:          { maxDpi: 280, jpegQuality: 0.90, reductionBand: '5–10%', label: 'Nén nhẹ chuẩn RinPDF (5–10%)' },
         balanced:     { maxDpi: 220, jpegQuality: 0.80, reductionBand: '20–30%', label: 'Cân bằng chuẩn RinPDF (20–30%)' },
         compact:      { maxDpi: 155, jpegQuality: 0.64, reductionBand: '40–60%', label: 'Nén cao gửi Mail/Zalo (40–60%)' }
@@ -263,7 +263,7 @@
         const pdfOpts = {
             orientation: pageOrient,
             unit: 'mm',
-            format: 'a4',
+            format: options.format || 'a4',
             compress: true
         };
 
