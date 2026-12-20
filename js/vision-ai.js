@@ -812,7 +812,7 @@
      *  3. Coherent Inside-vs-Outside CIE-LAB step contrast across paper boundaries
      *  4. Interior paper substrate planarity & chroma uniformity (robust to dark printed text/stamps)
      */
-    function evaluateQuadDocumentConfidence(quad, features, sw, sh) {
+    function evaluateQuadDocumentConfidence(quad, features, sw, sh, isCardHint = false) {
         if (!quad || !isConvexQuad(quad) || !quadAnglesValid(quad, 34, 146)) return 0;
         const areaRatio = quadArea(quad[0], quad[1], quad[2], quad[3]) / (sw * sh);
         if (areaRatio < 0.065 || areaRatio > 0.945) return 0;
@@ -976,37 +976,56 @@
             }
         }
 
-        // Fit linear illumination plane L(u,v) = c0 + cU*(u-0.5) + cV*(v-0.5) to allow smooth directional shadows
+        // Fit linear illumination plane L(u,v) = c0 + cU*(u-0.5) + cV*(v-0.5) using median-anchored substrate inliers
+        // so embedded ID portrait photos (blue backdrop / face / hair), QR matrices, or red stamps (3-5 of 16 patches)
+        // never masquerade as multi-object floor clutter!
         const nP = patchL.length;
-        let meanPL = 0, meanPA = 0, meanPB = 0;
-        for (let i = 0; i < nP; i++) {
-            meanPL += patchL[i];
-            meanPA += patchA[i];
-            meanPB += patchB[i];
-        }
+        const sortedPL = patchL.slice().sort((x, y) => x - y);
+        const sortedPA = patchA.slice().sort((x, y) => x - y);
+        const sortedPB = patchB.slice().sort((x, y) => x - y);
+        const medPL = sortedPL[nP >> 1];
+        const medPA = sortedPA[nP >> 1];
+        const medPB = sortedPB[nP >> 1];
+
+        let meanPL = 0;
+        for (let i = 0; i < nP; i++) meanPL += patchL[i];
         meanPL /= nP;
-        meanPA /= nP;
-        meanPB /= nP;
 
         let suu = 0, svv = 0, sul = 0, svl = 0;
         for (let i = 0; i < nP; i++) {
-            suu += patchU[i] * patchU[i];
-            svv += patchV[i] * patchV[i];
-            sul += patchU[i] * (patchL[i] - meanPL);
-            svl += patchV[i] * (patchL[i] - meanPL);
+            // Weight down extreme dark/colored portrait patches when fitting substrate illumination plane
+            const dC0 = Math.hypot(patchA[i] - medPA, patchB[i] - medPB);
+            const w = (Math.abs(patchL[i] - medPL) > 45 || dC0 > 18) ? 0.15 : 1.0;
+            suu += w * patchU[i] * patchU[i];
+            svv += w * patchV[i] * patchV[i];
+            sul += w * patchU[i] * (patchL[i] - medPL);
+            svl += w * patchV[i] * (patchL[i] - medPL);
         }
-        const slopeU = suu > 0 ? sul / suu : 0;
-        const slopeV = svv > 0 ? svl / svv : 0;
+        const slopeU = suu > 1e-4 ? sul / suu : 0;
+        const slopeV = svv > 1e-4 ? svl / svv : 0;
+
+        const patchResiduals = [];
+        for (let i = 0; i < nP; i++) {
+            const predL = medPL + slopeU * patchU[i] + slopeV * patchV[i];
+            const errL = Math.abs(patchL[i] - predL);
+            const errC = Math.hypot(patchA[i] - medPA, patchB[i] - medPB);
+            patchResiduals.push({ errL, errC, combined: errL + 1.5 * errC });
+        }
+        patchResiduals.sort((p, q) => p.combined - q.combined);
+
+        // Cards/Passports have portrait + QR + emblem (~30% area -> keep 11/16 substrate patches);
+        // A4 sheets allow a stamp/diagram (~12% area -> keep 14/16 substrate patches, unless all 4 edges are razor-sharp >= 0.55)
+        const hasFourStrongEdges = (sortedSides[0] >= 0.54 && meanSide >= 0.68);
+        const inlierCount = (isCardHint || hasFourStrongEdges) ? Math.min(nP, 11) : Math.min(nP, 14);
 
         let planarMadL = 0;
         let chromaSpread = 0;
-        for (let i = 0; i < nP; i++) {
-            const predL = meanPL + slopeU * patchU[i] + slopeV * patchV[i];
-            planarMadL += Math.abs(patchL[i] - predL);
-            chromaSpread += Math.hypot(patchA[i] - meanPA, patchB[i] - meanPB);
+        for (let i = 0; i < inlierCount; i++) {
+            planarMadL += patchResiduals[i].errL;
+            chromaSpread += patchResiduals[i].errC;
         }
-        planarMadL /= nP;
-        chromaSpread /= nP;
+        planarMadL /= Math.max(1, inlierCount);
+        chromaSpread /= Math.max(1, inlierCount);
 
         // Multi-object clutter (e.g. slate stone + sandal + wooden chair) has high non-planar L residual & high chroma spread
         if (planarMadL > 22.0 || chromaSpread > 13.5) {
@@ -1025,7 +1044,7 @@
         const ratioNorm = aspect3D.aspectWH <= 1 ? aspect3D.aspectWH : 1 / aspect3D.aspectWH;
         // Standard A4 (0.707), Letter (0.773), ID Card (0.631) all fall in [0.56, 0.84]
         const docAspectBonus = (ratioNorm >= 0.55 && ratioNorm <= 0.85) ? 0.06 : 0;
-        const brightPaperBonus = (meanPL >= 145 && signedBrightInsideVotes > totalBoundarySamples * 0.35) ? 0.05 : 0;
+        const brightPaperBonus = (medPL >= 145 && signedBrightInsideVotes > totalBoundarySamples * 0.35) ? 0.05 : 0;
 
         const rawConf = meanSide * 0.72 + surfaceQuality * 0.22 + docAspectBonus + brightPaperBonus;
         if (rawConf < 0.45) return 0;
@@ -1113,7 +1132,7 @@
             const peakSnapped = snapQuadEdgesToGradientPeaks(lineRefined, features, sw, sh);
 
             for (const cand of [peakSnapped, lineRefined]) {
-                const conf = evaluateQuadDocumentConfidence(cand, features, sw, sh);
+                const conf = evaluateQuadDocumentConfidence(cand, features, sw, sh, isCardHint);
                 if (conf > bestConf) {
                     bestConf = conf;
                     bestQuadSmall = cand;
@@ -1157,7 +1176,7 @@
         if (!bestQuadSmall || bestConf < 0.68) {
             const rayQuad = detectQuadByGradientRays(features, sw, sh);
             if (rayQuad) {
-                const rayConf = evaluateQuadDocumentConfidence(rayQuad, features, sw, sh);
+                const rayConf = evaluateQuadDocumentConfidence(rayQuad, features, sw, sh, isCardHint);
                 if (rayConf > bestConf && rayConf >= 0.48) {
                     bestQuadSmall = rayQuad;
                     bestConf = rayConf;
@@ -1311,8 +1330,8 @@
 
         // Compute optimal high-resolution target pixel dimensions without downscaling crisp details
         const naturalLong = Math.max(topW, botW, lftH, rgtH);
-        const minLong = Math.min(maxLongEdgePx, 1650);
-        const longEdge = Math.round(Math.max(minLong, Math.min(maxLongEdgePx, naturalLong * 1.18)));
+        const minLong = Math.min(maxLongEdgePx, 2360);
+        const longEdge = Math.round(Math.max(minLong, Math.min(maxLongEdgePx, naturalLong * 1.24)));
 
         let targetW, targetH;
         if (aspectWH >= 1) {
@@ -1723,37 +1742,80 @@
                     const sat = maxC - minC;
                     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
 
-                    // Gentle shadow balance: anti-glare natural tone for plastic ID cards (~228) and crisp A4 paper (~237)
-                    const safeBg = Math.max(118, localBg);
-                    const targetTone = isCardSurface ? 228 : 237;
-                    const maxGainCap = isCardSurface ? 1.12 : 1.22;
-                    const gammaExp = isCardSurface ? 0.44 : 0.54;
-                    const paperGain = Math.min(maxGainCap, Math.max(0.99, Math.pow(targetTone / safeBg, gammaExp)));
-                    const inkRatio = lum / safeBg;
+                    if (isCardSurface) {
+                        // Gentle anti-glare natural tone for plastic ID / CCCD cards (~230)
+                        const safeBg = Math.max(118, localBg);
+                        const paperGain = Math.min(1.15, Math.max(0.99, Math.pow(230 / safeBg, 0.48)));
+                        const inkRatio = lum / safeBg;
+                        const inkFloor = 0.86;
+                        const t = Math.max(0, Math.min(1, (inkRatio - 0.34) / 0.56));
+                        const s = t * t * (3 - 2 * t);
+                        let effGain = inkFloor + (paperGain - inkFloor) * s;
 
-                    // Anchor dark & fine anti-aliased gray character strokes so letters deepen instead of washing out
-                    const inkFloor = isCardSurface ? 0.87 : 0.84;
-                    const t = Math.max(0, Math.min(1, (inkRatio - 0.34) / 0.56));
-                    const s = t * t * (3 - 2 * t);
-                    let effGain = inkFloor + (paperGain - inkFloor) * s;
+                        if (sat > 14) {
+                            const chromaW = Math.min(1, (sat - 14) / 34);
+                            const colorGain = 0.99 + (paperGain - 0.99) * 0.48;
+                            effGain = effGain + (colorGain - effGain) * chromaW;
+                        }
+                        r *= effGain;
+                        g *= effGain;
+                        b *= effGain;
 
-                    // Protect natural color luminance on portraits, guilloche patterns, red seals, blue signatures & gold SIM chips
-                    const satFloor = isCardSurface ? 14 : 22;
-                    if (sat > satFloor) {
-                        const chromaW = Math.min(1, (sat - satFloor) / 36);
-                        const colorGain = 0.99 + (paperGain - 0.99) * (isCardSurface ? 0.45 : 0.65);
-                        effGain = effGain + (colorGain - effGain) * chromaW;
+                        const rollKnee = 236;
+                        if (r > rollKnee) r = rollKnee + (r - rollKnee) * 0.38;
+                        if (g > rollKnee) g = rollKnee + (g - rollKnee) * 0.38;
+                        if (b > rollKnee) b = rollKnee + (b - rollKnee) * 0.38;
+                    } else {
+                        // Studio HD A4 Document Mode: uniform 4-corner shadow flattening (~237..242 natural crisp paper, 0% 255 glare)
+                        const safeBg = Math.max(106, localBg);
+                        const paperGain = Math.min(1.62, Math.max(1.0, Math.pow(242 / safeBg, 0.92)));
+                        const inkRatio = lum / safeBg;
+
+                        // Deepen dark text & fine math/Vietnamese diacritic strokes while lifting shadowed paper uniformly
+                        const inkFloor = 0.74;
+                        const t = Math.max(0, Math.min(1, (inkRatio - 0.38) / 0.48));
+                        const s = t * t * (3 - 2 * t);
+                        let effGain = inkFloor + (paperGain - inkFloor) * s;
+
+                        if (sat > 20) {
+                            const chromaW = Math.min(1, (sat - 20) / 34);
+                            const colorGain = 0.98 + (paperGain - 0.98) * 0.72;
+                            effGain = effGain + (colorGain - effGain) * chromaW;
+                        }
+
+                        r *= effGain;
+                        g *= effGain;
+                        b *= effGain;
+
+                        // Neutralize indoor warm/gray color cast & faint reverse-side bleed-through on clean paper regions
+                        if (inkRatio > 0.87 && sat < 18) {
+                            const pLum = 0.299 * r + 0.587 * g + 0.114 * b;
+                            const castClean = (1 - sat / 18) * Math.min(1, (inkRatio - 0.87) / 0.08) * 0.62;
+                            r = r + (pLum - r) * castClean;
+                            g = g + (pLum - g) * castClean;
+                            b = b + (pLum - b) * castClean;
+
+                            if (inkRatio > 0.90) {
+                                const targetPaper = Math.min(241, safeBg * paperGain);
+                                const bleedClean = Math.min(1, (inkRatio - 0.90) / 0.08) * (1 - sat / 18) * 0.55;
+                                r = r + (targetPaper - r) * bleedClean;
+                                g = g + (targetPaper - g) * bleedClean;
+                                b = b + (targetPaper - b) * bleedClean;
+                            }
+                        } else if (sat >= 22) {
+                            // Keep blue ballpoint signatures & red seals crisp and vivid
+                            const cLum = 0.299 * r + 0.587 * g + 0.114 * b;
+                            r = cLum + (r - cLum) * 1.08;
+                            g = cLum + (g - cLum) * 1.08;
+                            b = cLum + (b - cLum) * 1.08;
+                        }
+
+                        // Anti-glare highlight roll-off so paper stays natural crisp studio white (<= 244) without blowing out fine strokes
+                        const rollKnee = 236;
+                        if (r > rollKnee) r = rollKnee + (r - rollKnee) * 0.40;
+                        if (g > rollKnee) g = rollKnee + (g - rollKnee) * 0.40;
+                        if (b > rollKnee) b = rollKnee + (b - rollKnee) * 0.40;
                     }
-
-                    r *= effGain;
-                    g *= effGain;
-                    b *= effGain;
-
-                    // Soft highlight roll-off to eliminate harsh white glare on paper or plastic card laminate
-                    const rollKnee = isCardSurface ? 236 : 239;
-                    if (r > rollKnee) r = rollKnee + (r - rollKnee) * 0.38;
-                    if (g > rollKnee) g = rollKnee + (g - rollKnee) * 0.38;
-                    if (b > rollKnee) b = rollKnee + (b - rollKnee) * 0.38;
                 } else if (isMagicWhite) {
                     const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
                     const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
@@ -1820,7 +1882,11 @@
         }
 
         if (isClearNatural) {
-            applyLightUnsharpMask(out, w, h, 0.54, 2.4, 24);
+            if (isCardSurface) {
+                applyLightUnsharpMask(out, w, h, 0.52, 2.3, 24);
+            } else {
+                applyLightUnsharpMask(out, w, h, 0.64, 2.2, 26);
+            }
         } else if (isMagicWhite || isOfficeColor || isGrayLaser) {
             applyLightUnsharpMask(out, w, h, 0.30, 3.5, 24);
         }
@@ -1891,12 +1957,13 @@
         const cardBgLum = Math.max(120, globalLumSum / Math.max(1, totalPx));
 
         // 1. FRONT FEATURE A: Left Portrait Photo (x: 0.05..0.34, y: 0.30..0.88)
-        // Must have skin-tone OR portrait head/hair/torso contrast extending into lower-left (y: 0.56..0.86)
+        // Supports dark shirts, light/white shirts, blue/solid ID backdrops, and portrait face+hair structure
         const px0 = Math.floor(sw * 0.05), px1 = Math.floor(sw * 0.34);
         const py0 = Math.floor(sh * 0.30), py1 = Math.floor(sh * 0.88);
         const pyMid = Math.floor(sh * 0.56);
-        let skinUpper = 0, skinLower = 0, hairDarkPx = 0, torsoContrastPx = 0;
-        let portraitZonePx = Math.max(1, (px1 - px0) * (py1 - py0));
+        const pyFaceBot = Math.floor(sh * 0.78);
+        let skinUpper = 0, skinLower = 0, skinFaceCore = 0, hairDarkPx = 0, torsoContrastPx = 0, blueBackdropPx = 0;
+        const portraitZonePx = Math.max(1, (px1 - px0) * (py1 - py0));
 
         for (let y = py0; y < py1; y++) {
             for (let x = px0; x < px1; x++) {
@@ -1904,37 +1971,54 @@
                 const i = p * 4;
                 const r = data[i], g = data[i + 1], b = data[i + 2];
                 const l = lumArr[p];
-                // Distinguish human skin (peach/pink/tan: R > G >= B*0.85, moderate R-G) from yellow-gold brass SIM chip (G-B >> R-G)
+                // Distinguish human skin (peach/pink/tan: R > G, warm R-B) from yellow-gold brass SIM chip (G-B >> R-G)
                 const rg = r - g;
                 const gb = g - b;
                 const isSkin = (
-                    r >= 88 && g >= 48 && b >= 30 &&
-                    rg >= 10 && rg <= 82 && r > b + 16 &&
-                    !(gb > rg * 1.35 && r > 135 && b < 115)
+                    r >= 84 && g >= 45 && b >= 28 &&
+                    rg >= 9 && rg <= 84 && r > b + 15 &&
+                    !(gb > rg * 1.28 && r > 130 && b < 118)
                 );
                 if (isSkin) {
                     if (y < pyMid) skinUpper++;
                     else skinLower++;
+                    if (y >= Math.floor(sh * 0.34) && y <= pyFaceBot && x >= Math.floor(sw * 0.08) && x <= Math.floor(sw * 0.31)) {
+                        skinFaceCore++;
+                    }
                 }
-                if (y < Math.floor(sh * 0.48) && x > Math.floor(sw * 0.10) && x < Math.floor(sw * 0.29) && l < cardBgLum * 0.52) {
+                // Official blue/cyan ID portrait backdrop inside portrait rectangle
+                if (b >= 96 && (b - r) >= 18 && (b - g) >= 5 && satArr[p] >= 22) {
+                    blueBackdropPx++;
+                }
+                if (y < Math.floor(sh * 0.50) && x > Math.floor(sw * 0.09) && x < Math.floor(sw * 0.30) && l < cardBgLum * 0.54) {
                     hairDarkPx++;
                 }
-                if (y >= Math.floor(sh * 0.66) && l < cardBgLum * 0.72) {
+                if (y >= Math.floor(sh * 0.64) && (l < cardBgLum * 0.75 || l > Math.min(248, cardBgLum + 16))) {
                     torsoContrastPx++;
                 }
             }
         }
         const skinRatio = (skinUpper + skinLower) / portraitZonePx;
-        const lowerPresence = (skinLower + torsoContrastPx * 0.55) / Math.max(1, (px1 - px0) * (py1 - pyMid));
-        const bwPortraitStructure = (hairDarkPx > portraitZonePx * 0.045 && torsoContrastPx > portraitZonePx * 0.08 && skinLower >= 0);
-        const portraitScore =
-            (skinRatio >= 0.07 && lowerPresence >= 0.08 ? Math.min(48, skinRatio * 185 + lowerPresence * 42) : 0) +
-            (bwPortraitStructure && lowerPresence >= 0.11 ? 16 : 0);
+        const faceCoreRatio = skinFaceCore / portraitZonePx;
+        const blueBgRatio = blueBackdropPx / portraitZonePx;
+        const hairRatio = hairDarkPx / portraitZonePx;
+        const lowerPresence = (skinLower + torsoContrastPx * 0.55 + blueBackdropPx * 0.35) / Math.max(1, (px1 - px0) * (py1 - pyMid));
+        const bwPortraitStructure = (hairRatio > 0.042 && torsoContrastPx > portraitZonePx * 0.075);
+        const whiteShirtPortrait = (faceCoreRatio >= 0.048 && (hairRatio >= 0.018 || blueBgRatio >= 0.045 || skinLower >= portraitZonePx * 0.014));
+        let portraitScore = 0;
+        if (skinRatio >= 0.065 && lowerPresence >= 0.075) {
+            portraitScore = Math.min(50, skinRatio * 190 + lowerPresence * 44);
+        } else if (whiteShirtPortrait) {
+            portraitScore = Math.min(46, 20 + faceCoreRatio * 210 + blueBgRatio * 85 + hairRatio * 90);
+        }
+        if (bwPortraitStructure && lowerPresence >= 0.10) {
+            portraitScore = Math.min(52, portraitScore + 16);
+        }
         const hasPortrait = portraitScore >= 18;
 
-        // 2. FRONT FEATURE B: Top-Right 2D QR Code Matrix (x: 0.70..0.96, y: 0.05..0.44)
-        const qx0 = Math.floor(sw * 0.70), qx1 = Math.min(sw - 2, Math.floor(sw * 0.96));
-        const qy0 = Math.floor(sh * 0.05), qy1 = Math.min(sh - 2, Math.floor(sh * 0.44));
+        // 2. FRONT FEATURE B: Top-Right 2D QR Code Matrix (x: 0.69..0.96, y: 0.04..0.45)
+        const qx0 = Math.floor(sw * 0.69), qx1 = Math.min(sw - 2, Math.floor(sw * 0.96));
+        const qy0 = Math.floor(sh * 0.04), qy1 = Math.min(sh - 2, Math.floor(sh * 0.45));
         const qArea = Math.max(1, (qx1 - qx0) * (qy1 - qy0));
         let qLumSum = 0, qSatSum = 0;
         for (let y = qy0; y < qy1; y++) {
@@ -1946,43 +2030,61 @@
         }
         const qMean = qLumSum / qArea;
         const qAvgSat = qSatSum / qArea;
-        const qThresh = Math.min(qMean - 16, cardBgLum * 0.74);
-        let qDark = 0, qHTrans = 0, qVTrans = 0;
+        const qThresh = Math.min(qMean - 12, cardBgLum * 0.79);
+        let qDark = 0, qHTrans = 0, qVTrans = 0, qGxEdges = 0, qGyEdges = 0;
+        let qrMinX = qx1, qrMaxX = qx0, qrMinY = qy1, qrMaxY = qy0;
         for (let y = qy0; y < qy1; y++) {
             for (let x = qx0; x < qx1; x++) {
                 const p = y * sw + x;
                 const d0 = lumArr[p] < qThresh;
-                if (d0) qDark++;
+                if (d0) {
+                    qDark++;
+                    if (x < qrMinX) qrMinX = x;
+                    if (x > qrMaxX) qrMaxX = x;
+                    if (y < qrMinY) qrMinY = y;
+                    if (y > qrMaxY) qrMaxY = y;
+                }
                 if ((lumArr[p + 1] < qThresh) !== d0) qHTrans++;
                 if ((lumArr[p + sw] < qThresh) !== d0) qVTrans++;
+                if (Math.abs(lumArr[p + 1] - lumArr[p]) >= 13) qGxEdges++;
+                if (Math.abs(lumArr[p + sw] - lumArr[p]) >= 13) qGyEdges++;
             }
         }
-        const qDarkRatio = qDark / qArea;
+        const qrBoxW = qDark > 0 ? (qrMaxX - qrMinX + 1) : 0;
+        const qrBoxH = qDark > 0 ? (qrMaxY - qrMinY + 1) : 0;
+        const qrInnerArea = Math.max(64, qrBoxW * qrBoxH);
+        const qrBoxAspect = qrBoxH > 0 ? (qrBoxW / qrBoxH) : 0;
+        const isSquareishQr = (qrBoxW >= sw * 0.08 && qrBoxH >= sh * 0.11 && qrBoxAspect >= 0.55 && qrBoxAspect <= 1.75);
+        const qrInnerDarkRatio = qDark / qrInnerArea;
         const qIso = Math.min(qHTrans, qVTrans) / Math.max(1, Math.max(qHTrans, qVTrans));
-        const qTransDensity = (qHTrans + qVTrans) / (2 * qArea);
+        const qrInnerTransDensity = (qHTrans + qVTrans) / (2 * qrInnerArea);
+        const qGradIso = Math.min(qGxEdges, qGyEdges) / Math.max(1, Math.max(qGxEdges, qGyEdges));
+        const qrInnerGradDensity = (qGxEdges + qGyEdges) / (2 * qrInnerArea);
         let qrScore = 0;
-        if (qDarkRatio >= 0.12 && qDarkRatio <= 0.72 && qIso >= 0.56 && qTransDensity >= 0.085 && qAvgSat < 46) {
-            qrScore = Math.min(54, 22 + qTransDensity * 165 * qIso);
+        if (isSquareishQr && qrInnerDarkRatio >= 0.14 && qrInnerDarkRatio <= 0.82 && qIso >= 0.54 && qrInnerTransDensity >= 0.095 && qAvgSat < 52) {
+            qrScore = Math.min(54, 24 + qrInnerTransDensity * 145 * qIso);
+        } else if (isSquareishQr && qrInnerDarkRatio >= 0.10 && qGradIso >= 0.56 && qrInnerGradDensity >= 0.14 && qAvgSat < 54) {
+            qrScore = Math.min(50, 22 + qrInnerGradDensity * 95 * qGradIso);
         }
-        const hasQrCode = qrScore >= 24;
+        const hasQrCode = qrScore >= 22;
 
-        // 3. FRONT FEATURE C: Top-Left Red/Gold National Emblem (x: 0.06..0.28, y: 0.05..0.31)
+        // 3. FRONT FEATURE C: Top-Left Red/Gold National Emblem (x: 0.05..0.29, y: 0.04..0.32)
         let emblemRedPx = 0;
-        const ex0 = Math.floor(sw * 0.06), ex1 = Math.floor(sw * 0.28);
-        const ey0 = Math.floor(sh * 0.05), ey1 = Math.floor(sh * 0.31);
+        const ex0 = Math.floor(sw * 0.05), ex1 = Math.floor(sw * 0.29);
+        const ey0 = Math.floor(sh * 0.04), ey1 = Math.floor(sh * 0.32);
         const eArea = Math.max(1, (ex1 - ex0) * (ey1 - ey0));
         for (let y = ey0; y < ey1; y++) {
             for (let x = ex0; x < ex1; x++) {
                 const i = (y * sw + x) * 4;
                 const r = data[i], g = data[i + 1], b = data[i + 2];
-                if (r > 130 && r - g >= 26 && r - b >= 26 && r > g * 1.24) emblemRedPx++;
+                if (r > 122 && r - g >= 22 && r - b >= 22 && r > g * 1.20) emblemRedPx++;
             }
         }
-        const emblemScore = (emblemRedPx / eArea) >= 0.03 ? Math.min(18, (emblemRedPx / eArea) * 210) : 0;
+        const emblemScore = (emblemRedPx / eArea) >= 0.022 ? Math.min(18, (emblemRedPx / eArea) * 230) : 0;
 
-        // 4. BACK FEATURE A: Metallic SIM Chip Contact Pad (x: 0.07..0.34, y: 0.17..0.56)
-        const cx0 = Math.floor(sw * 0.07), cx1 = Math.min(sw - 2, Math.floor(sw * 0.34));
-        const cy0 = Math.floor(sh * 0.17), cy1 = Math.min(sh - 2, Math.floor(sh * 0.56));
+        // 4. BACK FEATURE A: Copper / Brass / Gold SIM Chip Contact Pad (x: 0.06..0.35, y: 0.16..0.57)
+        const cx0 = Math.floor(sw * 0.06), cx1 = Math.min(sw - 2, Math.floor(sw * 0.35));
+        const cy0 = Math.floor(sh * 0.16), cy1 = Math.min(sh - 2, Math.floor(sh * 0.57));
         const cArea = Math.max(1, (cx1 - cx0) * (cy1 - cy0));
         let goldChipPx = 0, chipGrooveH = 0, chipGrooveV = 0, silverPadPx = 0;
         for (let y = cy0; y < cy1; y++) {
@@ -1993,55 +2095,69 @@
                 const l = lumArr[p];
                 const rg = r - g;
                 const gb = g - b;
-                // Gold/brass metallic IC contact pad: warm yellow-gold (R > B + 22, G > B + 14)
-                const isGold = (r >= 105 && g >= 85 && (r - b) >= 22 && gb >= 12 && gb >= rg * 0.65 && rg <= 75);
+                // Copper, champagne-brass, or warm yellow-gold metallic IC contact pad
+                const isGold = (
+                    r >= 96 && g >= 74 && (r - b) >= 16 && gb >= 8 &&
+                    rg >= -4 && rg <= 82 && (gb >= rg * 0.45 || (r >= 135 && g >= 110 && b <= 115))
+                );
                 if (isGold) goldChipPx++;
-                else if (l >= 90 && l <= cardBgLum * 0.90 && satArr[p] <= 24) silverPadPx++;
+                else if (l >= 88 && l <= cardBgLum * 0.91 && satArr[p] <= 26) silverPadPx++;
 
                 const gx = Math.abs(lumArr[p + 1] - l);
                 const gy = Math.abs(lumArr[p + sw] - l);
-                if (gx > 15 && (isGold || l < cardBgLum * 0.88)) chipGrooveV++;
-                if (gy > 15 && (isGold || l < cardBgLum * 0.88)) chipGrooveH++;
+                if (gx > 13 && (isGold || l < cardBgLum * 0.89)) chipGrooveV++;
+                if (gy > 13 && (isGold || l < cardBgLum * 0.89)) chipGrooveH++;
             }
         }
-        // On Back side, directly below the SIM chip (y: 0.57..0.70, x: 0.08..0.32) is clean card surface (not portrait shirt/face)
+        // On Back side, directly below the SIM chip (y: 0.58..0.70, x: 0.08..0.32) is clean card surface (not portrait face/neck)
         let belowChipSkin = 0;
-        const by0 = Math.floor(sh * 0.57), by1 = Math.floor(sh * 0.71);
+        const by0 = Math.floor(sh * 0.58), by1 = Math.floor(sh * 0.70);
         const bArea = Math.max(1, (cx1 - cx0) * (by1 - by0));
         for (let y = by0; y < by1; y++) {
             for (let x = cx0; x < cx1; x++) {
                 const i = (y * sw + x) * 4;
                 const r = data[i], g = data[i + 1], b = data[i + 2];
-                if (r > 95 && r - g >= 14 && (r - g) > (g - b) * 1.1 && r - b >= 20) belowChipSkin++;
+                if (r > 95 && r - g >= 15 && (r - g) > (g - b) * 1.15 && r - b >= 22) belowChipSkin++;
             }
         }
         const goldRatio = goldChipPx / cArea;
         const grooveIso = Math.min(chipGrooveH, chipGrooveV) / Math.max(1, Math.max(chipGrooveH, chipGrooveV));
         const grooveDensity = (chipGrooveH + chipGrooveV) / (2 * cArea);
         let simChipScore = 0;
-        if (goldRatio >= 0.065 && (belowChipSkin / bArea) < 0.12) {
-            simChipScore = Math.min(52, 20 + goldRatio * 140 + grooveDensity * 95);
-        } else if ((silverPadPx / cArea) >= 0.14 && grooveDensity >= 0.055 && grooveIso >= 0.45 && (belowChipSkin / bArea) < 0.08 && !hasPortrait) {
-            simChipScore = Math.min(36, 16 + grooveDensity * 135);
+        if ((goldRatio >= 0.055 || (goldRatio >= 0.036 && grooveDensity >= 0.024 && grooveIso >= 0.36)) && (belowChipSkin / bArea) < 0.12) {
+            simChipScore = Math.min(54, 22 + goldRatio * 155 + grooveDensity * 105);
+        } else if ((silverPadPx / cArea) >= 0.13 && grooveDensity >= 0.050 && grooveIso >= 0.42 && (belowChipSkin / bArea) < 0.08 && !hasPortrait) {
+            simChipScore = Math.min(38, 18 + grooveDensity * 135);
         }
         const hasSimChip = simChipScore >= 20;
 
-        // 5. BACK FEATURE B: Official Circular Stamp — Red OR Black (x: 0.36..0.90, y: 0.26..0.79)
-        const sx0 = Math.floor(sw * 0.36), sx1 = Math.floor(sw * 0.90);
-        const sy0 = Math.floor(sh * 0.26), sy1 = Math.floor(sh * 0.79);
+        // 5. BACK FEATURE B: Official Circular Stamp — Red (including hollow thin-ring seals) OR Black (x: 0.35..0.92, y: 0.24..0.81)
+        const sx0 = Math.floor(sw * 0.35), sx1 = Math.floor(sw * 0.92);
+        const sy0 = Math.floor(sh * 0.24), sy1 = Math.floor(sh * 0.81);
         const sArea = Math.max(1, (sx1 - sx0) * (sy1 - sy0));
         let redStampPx = 0;
+        let redMinX = sx1, redMaxX = sx0, redMinY = sy1, redMaxY = sy0;
         for (let y = sy0; y < sy1; y++) {
             for (let x = sx0; x < sx1; x++) {
                 const i = (y * sw + x) * 4;
                 const r = data[i], g = data[i + 1], b = data[i + 2];
-                if (r >= 100 && (r - g) >= 20 && (r - b) >= 16 && r > g * 1.18) {
+                if (r >= 92 && (r - g) >= 16 && (r - b) >= 12 && (2 * r - g - b) >= 30 && r > g * 1.15) {
                     redStampPx++;
+                    if (x < redMinX) redMinX = x;
+                    if (x > redMaxX) redMaxX = x;
+                    if (y < redMinY) redMinY = y;
+                    if (y > redMaxY) redMaxY = y;
                 }
             }
         }
         const redStampRatio = redStampPx / sArea;
-        const redStampScore = redStampRatio >= 0.018 ? Math.min(52, 22 + redStampRatio * 340) : 0;
+        const redSpanW = redStampPx > 0 ? (redMaxX - redMinX + 1) : 0;
+        const redSpanH = redStampPx > 0 ? (redMaxY - redMinY + 1) : 0;
+        const isCoherentRedSeal = (
+            redStampRatio >= 0.014 ||
+            (redStampRatio >= 0.0040 && redSpanW >= sw * 0.055 && redSpanH >= sh * 0.08 && redSpanW <= sw * 0.42 && redSpanH <= sh * 0.52)
+        );
+        const redStampScore = isCoherentRedSeal ? Math.min(54, 24 + redStampRatio * 420) : 0;
         const hasRedStamp = redStampScore >= 22;
 
         // Fast 24-angle Circular Ring Detector for Black Official Stamp (photocopy / monochrome / black ink seal)
@@ -2088,7 +2204,6 @@
                 }
             }
         }
-        // Require >= 17 of 24 angular sectors (70%+ of 360° perimeter) + inner seal ink presence
         const circleCoverage = bestCircleHits / ANGLES;
         let blackStampScore = 0;
         if (!hasRedStamp && circleCoverage >= 0.70 && (bestCircleContrast / Math.max(1, bestCircleHits)) >= 20) {
@@ -2096,26 +2211,31 @@
         }
         const hasBlackStamp = blackStampScore >= 22;
 
-        // 6. BACK FEATURE C: Full-Width Bottom MRZ Lines (y: 0.72..0.95, spanning BOTH left & right halves)
-        const my0 = Math.floor(sh * 0.72), my1 = Math.floor(sh * 0.95);
-        const mx0 = Math.floor(sw * 0.06), mxMid = Math.floor(sw * 0.45), mx1 = Math.floor(sw * 0.94);
-        let mrzLeftTrans = 0, mrzRightTrans = 0;
-        const mThresh = cardBgLum * 0.74;
+        // 6. BACK FEATURE C: Bottom Barcode / ICAO MRZ Band (y: 0.68..0.96, spanning BOTH left & right halves)
+        const my0 = Math.floor(sh * 0.68), my1 = Math.floor(sh * 0.96);
+        const mx0 = Math.floor(sw * 0.06), mxMid = Math.floor(sw * 0.46), mx1 = Math.floor(sw * 0.94);
+        let mrzLeftTrans = 0, mrzRightTrans = 0, mrzLeftGrad = 0, mrzRightGrad = 0;
+        const mThresh = cardBgLum * 0.78;
         for (let y = my0; y < my1; y++) {
             let prev = lumArr[y * sw + mx0] < mThresh;
             for (let x = mx0 + 1; x < mx1; x++) {
-                const cur = lumArr[y * sw + x] < mThresh;
+                const p = y * sw + x;
+                const cur = lumArr[p] < mThresh;
                 if (cur !== prev) {
                     if (x < mxMid) mrzLeftTrans++;
                     else mrzRightTrans++;
                     prev = cur;
                 }
+                if (Math.abs(lumArr[p] - lumArr[p - 1]) >= 12) {
+                    if (x < mxMid) mrzLeftGrad++;
+                    else mrzRightGrad++;
+                }
             }
         }
         const mrzRows = Math.max(1, my1 - my0);
-        const leftRate = mrzLeftTrans / mrzRows;
-        const rightRate = mrzRightTrans / mrzRows;
-        const mrzScore = (leftRate >= 7.5 && rightRate >= 9.0) ? Math.min(24, (leftRate + rightRate) * 0.75) : 0;
+        const leftRate = Math.max(mrzLeftTrans / mrzRows, (mrzLeftGrad / mrzRows) * 0.72);
+        const rightRate = Math.max(mrzRightTrans / mrzRows, (mrzRightGrad / mrzRows) * 0.72);
+        const mrzScore = (leftRate >= 6.5 && rightRate >= 7.5) ? Math.min(30, 10 + (leftRate + rightRate) * 0.75) : 0;
         const hasMrz = mrzScore >= 14;
 
         const frontTotal = portraitScore + qrScore + emblemScore;
@@ -2134,7 +2254,8 @@
                 hasSimChip,
                 hasRedStamp,
                 hasBlackStamp,
-                hasMrz
+                hasMrz,
+                hasBottomBarcodeOrMrz: hasMrz
             }
         };
     }
@@ -2143,7 +2264,7 @@
      * Automatically classifies a scanned/cropped CCCD / ID card into 'front' vs 'back'
      * using real visual landmarks:
      *  - Front ('front'): Portrait photo (Ảnh đại diện) OR/AND 2D QR Code (Mã QR) (+ Quốc huy)
-     *  - Back  ('back'):  Metallic SIM Chip (Chip SIM) AND/OR Red or Black Circular Stamp (Dấu mộc đỏ/đen) (+ MRZ)
+     *  - Back  ('back'):  Copper/Gold SIM Chip (Chip SIM đồng) AND/OR Red or Black Circular Stamp (Dấu mộc đỏ/đen) AND/OR Bottom Barcode/MRZ (Dải mã vạch/MRZ)
      * Also detects if the card was photographed upside-down (180°) or vertical (90°/270°).
      */
     function classifyCccdSideFromPixels(srcData, srcW, srcH) {
@@ -2176,7 +2297,7 @@
         const f = ev.features;
         const side = ev.netScore >= 0 ? 'front' : 'back';
         const absDiff = Math.abs(ev.netScore);
-        const confidence = Number(Math.min(0.99, Math.max(0.35, 0.45 + absDiff / 75)).toFixed(2));
+        const confidence = Number(Math.min(0.99, Math.max(0.35, 0.45 + absDiff / 70)).toFixed(2));
 
         const tags = [];
         if (side === 'front') {
@@ -2184,10 +2305,10 @@
             if (f.hasQrCode) tags.push('Mã QR');
             if (!tags.length && f.hasEmblem) tags.push('Quốc huy');
         } else {
-            if (f.hasSimChip) tags.push('Chip SIM');
+            if (f.hasSimChip) tags.push('Chip SIM đồng');
             if (f.hasRedStamp) tags.push('Dấu mộc đỏ');
             else if (f.hasBlackStamp) tags.push('Dấu mộc đen');
-            if (!tags.length && f.hasMrz) tags.push('Mã MRZ');
+            if (f.hasMrz) tags.push('Dải mã vạch/MRZ');
         }
 
         const sideTitle = side === 'front' ? 'Mặt Trước CCCD' : 'Mặt Sau CCCD';
@@ -2196,6 +2317,8 @@
         return {
             side,
             score: Number(ev.netScore.toFixed(2)),
+            frontTotal: Number(ev.frontTotal.toFixed(2)),
+            backTotal: Number(ev.backTotal.toFixed(2)),
             confidence,
             rotationDeg: best.rot,
             needsRotate180: best.rot === 180,
@@ -2748,6 +2871,202 @@
         };
     }
 
+    /**
+     * AI Residual Outer Border Trimmer for ID Cards / CCCD:
+     * Automatically shaves residual dark/contrasting desk margin slivers (up to maxTrimPct per side)
+     * left along the 4 edges after perspective rectification, then resamples cleanly to (w, h).
+     */
+    function trimCardResidualBorderBuffer(srcData, w, h, maxTrimPct = 0.028) {
+        if (w < 48 || h < 48) return { width: w, height: h, data: new Uint8ClampedArray(srcData), trimmed: false };
+
+        // Sample interior card background luminance & color (central ring avoiding outer 14% edge)
+        const ix0 = Math.floor(w * 0.14), ix1 = Math.ceil(w * 0.86);
+        const iy0 = Math.floor(h * 0.14), iy1 = Math.ceil(h * 0.86);
+        const lums = [];
+        let sumR = 0, sumG = 0, sumB = 0, cnt = 0;
+        const stepY = Math.max(1, Math.floor((iy1 - iy0) / 24));
+        const stepX = Math.max(1, Math.floor((ix1 - ix0) / 24));
+        for (let y = iy0; y < iy1; y += stepY) {
+            for (let x = ix0; x < ix1; x += stepX) {
+                const p = (y * w + x) * 4;
+                const l = 0.299 * srcData[p] + 0.587 * srcData[p + 1] + 0.114 * srcData[p + 2];
+                lums.push(l);
+                if (l >= 110) {
+                    sumR += srcData[p];
+                    sumG += srcData[p + 1];
+                    sumB += srcData[p + 2];
+                    cnt++;
+                }
+            }
+        }
+        if (lums.length < 16) return { width: w, height: h, data: new Uint8ClampedArray(srcData), trimmed: false };
+        lums.sort((a, b) => a - b);
+        const refLum = lums[Math.floor(lums.length * 0.72)];
+        const refR = cnt > 0 ? sumR / cnt : refLum;
+        const refG = cnt > 0 ? sumG / cnt : refLum;
+        const refB = cnt > 0 ? sumB / cnt : refLum;
+
+        const isDeskPixel = (x, y) => {
+            const p = (y * w + x) * 4;
+            const r = srcData[p], g = srcData[p + 1], b = srcData[p + 2];
+            const l = 0.299 * r + 0.587 * g + 0.114 * b;
+            const colorDist = Math.abs(r - refR) + Math.abs(g - refG) + Math.abs(b - refB);
+            return (l < refLum * 0.68) || (Math.abs(l - refLum) >= 40 && colorDist >= 115);
+        };
+
+        const maxTopBot = Math.max(1, Math.round(h * maxTrimPct));
+        const maxLftRgt = Math.max(1, Math.round(w * maxTrimPct));
+        const spanX0 = Math.floor(w * 0.16), spanX1 = Math.ceil(w * 0.84);
+        const spanY0 = Math.floor(h * 0.16), spanY1 = Math.ceil(h * 0.84);
+        const spanW = Math.max(1, spanX1 - spanX0);
+        const spanH = Math.max(1, spanY1 - spanY0);
+
+        let topTrim = 0, botTrim = 0, lftTrim = 0, rgtTrim = 0;
+        for (let y = 0; y < maxTopBot; y++) {
+            let bad = 0;
+            for (let x = spanX0; x < spanX1; x++) if (isDeskPixel(x, y)) bad++;
+            if (bad / spanW >= 0.44) topTrim = y + 1;
+            else break;
+        }
+        for (let k = 0; k < maxTopBot; k++) {
+            const y = h - 1 - k;
+            let bad = 0;
+            for (let x = spanX0; x < spanX1; x++) if (isDeskPixel(x, y)) bad++;
+            if (bad / spanW >= 0.44) botTrim = k + 1;
+            else break;
+        }
+        for (let x = 0; x < maxLftRgt; x++) {
+            let bad = 0;
+            for (let y = spanY0; y < spanY1; y++) if (isDeskPixel(x, y)) bad++;
+            if (bad / spanH >= 0.44) lftTrim = x + 1;
+            else break;
+        }
+        for (let k = 0; k < maxLftRgt; k++) {
+            const x = w - 1 - k;
+            let bad = 0;
+            for (let y = spanY0; y < spanY1; y++) if (isDeskPixel(x, y)) bad++;
+            if (bad / spanH >= 0.44) rgtTrim = k + 1;
+            else break;
+        }
+
+        if (topTrim === 0 && botTrim === 0 && lftTrim === 0 && rgtTrim === 0) {
+            return { width: w, height: h, data: new Uint8ClampedArray(srcData), trimmed: false, insets: { topTrim, botTrim, lftTrim, rgtTrim } };
+        }
+
+        const trimCorners = [
+            { x: lftTrim, y: topTrim },
+            { x: w - 1 - rgtTrim, y: topTrim },
+            { x: w - 1 - rgtTrim, y: h - 1 - botTrim },
+            { x: lftTrim, y: h - 1 - botTrim }
+        ];
+        const resampled = warpPerspectiveBuffer(srcData, w, h, trimCorners, w, h, true);
+        return {
+            width: w,
+            height: h,
+            data: resampled.data,
+            trimmed: true,
+            insets: { topTrim, botTrim, lftTrim, rgtTrim }
+        };
+    }
+
+    function trimCardResidualBorderCanvas(canvas, maxTrimPct = 0.028) {
+        const ctx = canvas.getContext('2d');
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const res = trimCardResidualBorderBuffer(img.data, canvas.width, canvas.height, maxTrimPct);
+        if (res.trimmed) {
+            ctx.putImageData(new ImageData(res.data, res.width, res.height), 0, 0);
+        }
+        return res;
+    }
+
+    /**
+     * Smooth 4x4 Supersampled ISO ID-1 Rounded Corner Cutter (r = 3.18 mm / 85.6 mm ≈ 3.715% of width):
+     * Eliminates residual dark background triangles at all 4 rounded card corners with
+     * sub-pixel anti-aliasing and a subtle 1px natural card rim onto clean #FFFFFF background.
+     */
+    function applySmoothRoundedCornersBuffer(srcData, w, h, radiusPx = 0) {
+        const out = new Uint8ClampedArray(srcData);
+        if (w < 16 || h < 16) return { width: w, height: h, data: out, radiusPx: 0 };
+
+        const defaultR = Math.round(Math.max(w, h) * (3.18 / 85.6));
+        const r = Math.max(4, Math.min(Math.floor(Math.min(w, h) * 0.22), Math.round(radiusPx > 0 ? radiusPx : defaultR)));
+        const rSq = r * r;
+        const rimInnerSq = Math.max(0, (r - 1.15) * (r - 1.15));
+        const SUB = 4;
+        const INV_SUB2 = 1 / (SUB * SUB);
+
+        const corners = [
+            { x0: 0,     x1: r,     y0: 0,     y1: r,     cx: r,     cy: r },
+            { x0: w - r, x1: w,     y0: 0,     y1: r,     cx: w - r, cy: r },
+            { x0: w - r, x1: w,     y0: h - r, y1: h,     cx: w - r, cy: h - r },
+            { x0: 0,     x1: r,     y0: h - r, y1: h,     cx: r,     cy: h - r }
+        ];
+
+        for (let c = 0; c < 4; c++) {
+            const { x0, x1, y0, y1, cx, cy } = corners[c];
+            for (let y = y0; y < y1; y++) {
+                for (let x = x0; x < x1; x++) {
+                    // Quick check at farthest and nearest corner of pixel (x..x+1, y..y+1)
+                    const dxCenter = (x + 0.5) - cx;
+                    const dyCenter = (y + 0.5) - cy;
+                    const dCenter = Math.hypot(dxCenter, dyCenter);
+                    if (dCenter <= r - 1.85) continue;
+
+                    const i = (y * w + x) * 4;
+                    if (dCenter >= r + 0.95) {
+                        out[i] = 255;
+                        out[i + 1] = 255;
+                        out[i + 2] = 255;
+                        out[i + 3] = 255;
+                        continue;
+                    }
+
+                    let insideHits = 0;
+                    let rimHits = 0;
+                    for (let sy = 0; sy < SUB; sy++) {
+                        const py = y + (sy + 0.5) / SUB - cy;
+                        const py2 = py * py;
+                        for (let sx = 0; sx < SUB; sx++) {
+                            const px = x + (sx + 0.5) / SUB - cx;
+                            const d2 = px * px + py2;
+                            if (d2 <= rSq) {
+                                insideHits++;
+                                if (d2 >= rimInnerSq) rimHits++;
+                            }
+                        }
+                    }
+
+                    const cov = insideHits * INV_SUB2;
+                    if (cov <= 0) {
+                        out[i] = 255;
+                        out[i + 1] = 255;
+                        out[i + 2] = 255;
+                        out[i + 3] = 255;
+                    } else {
+                        const rimW = (rimHits * INV_SUB2) * 0.28;
+                        const cardR = out[i] * (1 - rimW) + 206 * rimW;
+                        const cardG = out[i + 1] * (1 - rimW) + 214 * rimW;
+                        const cardB = out[i + 2] * (1 - rimW) + 224 * rimW;
+                        out[i]     = Math.round(255 * (1 - cov) + cardR * cov);
+                        out[i + 1] = Math.round(255 * (1 - cov) + cardG * cov);
+                        out[i + 2] = Math.round(255 * (1 - cov) + cardB * cov);
+                        out[i + 3] = 255;
+                    }
+                }
+            }
+        }
+
+        return { width: w, height: h, data: out, radiusPx: r };
+    }
+
+    function applySmoothRoundedCornersCanvas(canvas, radiusPx = 0) {
+        const ctx = canvas.getContext('2d');
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const res = applySmoothRoundedCornersBuffer(img.data, canvas.width, canvas.height, radiusPx);
+        ctx.putImageData(new ImageData(res.data, res.width, res.height), 0, 0);
+        return canvas;
+    }
+
     function classifyCccdSideCanvas(canvas) {
         const ctx = canvas.getContext('2d');
         const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -2773,6 +3092,8 @@
         recover3DAspectRatio,
         warpPerspectiveBuffer,
         warpCardQuadTrueAspectBuffer,
+        trimCardResidualBorderBuffer,
+        applySmoothRoundedCornersBuffer,
         detectTextDeskewAngleFromPixels,
         flattenAndEnhanceBuffer,
         applyOmniFixBuffer,
@@ -2784,6 +3105,8 @@
         detectDocumentQuadCanvas,
         warpPerspectiveCanvas,
         warpCardQuadTrueAspectCanvas,
+        trimCardResidualBorderCanvas,
+        applySmoothRoundedCornersCanvas,
         detectTextDeskewCanvas,
         enhanceDocumentCanvas,
         classifyCccdSideCanvas,

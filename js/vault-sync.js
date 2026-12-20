@@ -362,7 +362,7 @@
         return JSON.stringify({
             format: 'SCANRINPRO_CLOUD_V3',
             app: 'ScannerRin',
-            version: '5.1.0',
+            version: '5.2.0',
             exportedAt: new Date().toISOString(),
             document: payload
         });

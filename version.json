@@ -1,18 +1,27 @@
 {
   "app": "ScannerRin",
-  "version": "5.1.0",
-  "versionCode": 510,
+  "version": "5.2.0",
+  "versionCode": 520,
   "releasedAt": "2026-12-20",
   "webUrl": "https://rinpt95.github.io/",
   "apkUrl": "https://rinpt95.github.io/downloads/ScannerRin.apk",
   "iosProfileUrl": "https://rinpt95.github.io/downloads/ScannerRin-iOS.mobileconfig",
-  "releasePageUrl": "https://github.com/RinPT95/ScanRinPro/releases/tag/v5.1.0",
+  "releasePageUrl": "https://github.com/RinPT95/ScanRinPro/releases/tag/v5.2.0",
   "changelog": [
-    "Bổ sung thanh thao tác nhanh (Lưu PDF • Chia sẻ • In 1:1 • Lưu Ảnh • Lưu Kho) hiển thị tức thì ngay sau khi quét xong Tài liệu A4, CCCD, Hộ chiếu, +10 trang và OCR.",
-    "Khắc phục triệt để lỗi méo tỷ lệ khi quét CCCD/Hộ chiếu: chuẩn hóa hình học khung thẻ thực 85.6 × 53.98 mm (0% biến dạng khi xem trong ứng dụng, lưu PDF/ảnh, chia sẻ và in 1:1), tài liệu quét mặc định chuẩn A4 rõ nét không chói sáng.",
-    "Tự động nhận diện kích thước từng dòng điện thoại (iOS & Android) và khóa cứng khung giao diện chống tràn ngang hoặc xê dịch màn hình."
+    "Nâng cấp chất lượng quét A4 Studio HD sắc nét, làm sạch đồng đều nền giấy 4 góc giữ nguyên mực ký màu và xuất file PDF/In tràn khít 100% trang giấy gốc (0% viền trắng thừa bên ngoài).",
+    "Cải tiến AI quét từng mặt CCCD tự động phân loại & điền chuẩn 2 mặt (Mặt Trước: Ảnh đại diện, Mã QR; Mặt Sau: Chip SIM đồng, Dấu mộc đỏ/đen, Dải mã vạch/MRZ dưới) không ghi đè mặt đã quét.",
+    "Tự động cắt sát sạch viền nền CCCD, bo góc tròn mượt chuẩn thẻ 3.18 mm và bổ sung nút chọn Xếp hàng dọc / Xếp hàng ngang CCCD khi in & xuất file."
   ],
   "history": [
+    {
+      "version": "5.2.0",
+      "releasedAt": "2026-12-20",
+      "items": [
+        "Nâng cấp chất lượng quét A4 Studio HD sắc nét, làm sạch đồng đều nền giấy 4 góc giữ nguyên mực ký màu và xuất file PDF/In tràn khít 100% trang giấy gốc (0% viền trắng thừa bên ngoài).",
+        "Cải tiến AI quét từng mặt CCCD tự động phân loại & điền chuẩn 2 mặt (Mặt Trước: Ảnh đại diện, Mã QR; Mặt Sau: Chip SIM đồng, Dấu mộc đỏ/đen, Dải mã vạch/MRZ dưới) không ghi đè mặt đã quét.",
+        "Tự động cắt sát sạch viền nền CCCD, bo góc tròn mượt chuẩn thẻ 3.18 mm và bổ sung nút chọn Xếp hàng dọc / Xếp hàng ngang CCCD khi in & xuất file."
+      ]
+    },
     {
       "version": "5.1.0",
       "releasedAt": "2026-12-20",
