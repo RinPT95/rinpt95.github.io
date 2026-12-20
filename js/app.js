@@ -25,7 +25,7 @@
             : 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
 
-    const APP_VERSION = '4.0.0';
+    const APP_VERSION = '4.1.0';
 
     const PRESETS = {
         cccd_exact:     { w: 85.6,  h: 53.98, rounded: true  },
@@ -100,11 +100,13 @@
 
         // Live AI Camera & Batch Continuous Scan Context (Smartphone App)
         cameraTarget: 'a4',
+        cameraFitMode: 'cover',
         cameraStream: null,
         cameraFacing: 'environment',
         cameraAiTimer: null,
         cameraStableFrames: 0,
         cameraLastQuad: null,
+        cameraSmoothedQuad: null,
         cameraBatchPages: [],
         cameraTorchOn: false,
         cameraCooldownUntil: 0
@@ -1449,8 +1451,10 @@
 
     function syncCameraBatchTrayUI() {
         const tray = document.getElementById('cameraBatchTray');
-        if (!tray) return;
+        const quickFinish = document.getElementById('btnCamQuickFinish');
         const count = appState.cameraBatchPages.length;
+        if (quickFinish) quickFinish.classList.toggle('hidden', count === 0);
+        if (!tray) return;
         tray.classList.toggle('hidden', count === 0);
         if (count > 0) {
             const last = appState.cameraBatchPages[count - 1];
@@ -1461,6 +1465,64 @@
             if (c1) c1.textContent = String(count);
             if (c2) c2.textContent = String(count);
         }
+    }
+
+    function toggleCameraViewFitMode() {
+        appState.cameraFitMode = appState.cameraFitMode === 'cover' ? 'contain' : 'cover';
+        appState.cameraSmoothedQuad = null;
+        appState.cameraLastQuad = null;
+        appState.cameraStableFrames = 0;
+
+        const modal = document.getElementById('cameraModal');
+        const btn = document.getElementById('btnCameraViewMode');
+        if (modal) modal.setAttribute('data-fit', appState.cameraFitMode);
+        if (btn) {
+            btn.textContent = appState.cameraFitMode === 'cover' ? '⛶ Tràn màn' : '▭ Toàn khung';
+        }
+        if (window.MobileNative) MobileNative.triggerHapticFeedback('light');
+    }
+
+    function computeCameraViewportMapping(video, boxW, boxH, fitMode) {
+        const vw = Math.max(1, video.videoWidth || boxW);
+        const vh = Math.max(1, video.videoHeight || boxH);
+        const cw = Math.max(1, boxW);
+        const ch = Math.max(1, boxH);
+
+        if (fitMode === 'contain') {
+            const scale = Math.min(cw / vw, ch / vh);
+            const dispW = vw * scale;
+            const dispH = vh * scale;
+            return {
+                srcX: 0,
+                srcY: 0,
+                srcW: vw,
+                srcH: vh,
+                dispX: (cw - dispW) * 0.5,
+                dispY: (ch - dispH) * 0.5,
+                dispW,
+                dispH
+            };
+        }
+
+        const scale = Math.max(cw / vw, ch / vh);
+        const srcW = cw / scale;
+        const srcH = ch / scale;
+        return {
+            srcX: (vw - srcW) * 0.5,
+            srcY: (vh - srcH) * 0.5,
+            srcW,
+            srcH,
+            dispX: 0,
+            dispY: 0,
+            dispW: cw,
+            dispH: ch
+        };
+    }
+
+    function setCameraLockedVisualState(isLocked) {
+        document.getElementById('cameraGuideOverlay')?.classList.toggle('guide-locked', isLocked);
+        document.getElementById('cameraHudStatus')?.classList.toggle('hud-locked', isLocked);
+        document.getElementById('btnCaptureFrame')?.classList.toggle('shutter-locked', isLocked);
     }
 
     function triggerShutterVisualAndHaptic() {
@@ -1494,17 +1556,29 @@
         appState.cameraTarget = target;
         appState.cameraStableFrames = 0;
         appState.cameraLastQuad = null;
+        appState.cameraSmoothedQuad = null;
         appState.cameraBatchPages = [];
         appState.cameraTorchOn = false;
         appState.cameraCooldownUntil = 0;
 
+        const modal = document.getElementById('cameraModal');
+        const viewBtn = document.getElementById('btnCameraViewMode');
+        const guideBox = document.getElementById('cameraGuideBox');
         const batchWrap = document.getElementById('batchScanSwitchWrap');
+
+        if (modal) modal.setAttribute('data-fit', appState.cameraFitMode || 'cover');
+        if (viewBtn) {
+            viewBtn.textContent = (appState.cameraFitMode || 'cover') === 'cover' ? '⛶ Tràn màn' : '▭ Toàn khung';
+        }
+        if (guideBox) guideBox.classList.toggle('guide-card', target !== 'a4');
         if (batchWrap) batchWrap.classList.toggle('hidden', target !== 'a4');
+        setCameraLockedVisualState(false);
         syncCameraBatchTrayUI();
 
-        const label = target === 'a4' ? 'Trang Tài Liệu A4' : (target === 'front' ? 'Mặt Trước' : 'Mặt Sau');
-        document.getElementById('cameraModalTitle').textContent = `Quét Camera AI — ${label}`;
-        document.getElementById('cameraModal').classList.remove('hidden');
+        const label = target === 'a4' ? 'Quét A4 AI' : (target === 'front' ? 'Quét Mặt Trước' : 'Quét Mặt Sau');
+        const titleEl = document.getElementById('cameraModalTitle');
+        if (titleEl) titleEl.textContent = label;
+        modal?.classList.remove('hidden');
         await startCameraStream();
     }
 
@@ -1514,9 +1588,10 @@
         const captureBtn = document.getElementById('btnCaptureFrame');
         const hud = document.getElementById('cameraHudStatus');
         const torchBtn = document.getElementById('btnCameraTorch');
-        errBox.classList.add('hidden');
-        captureBtn.disabled = false;
+        errBox?.classList.add('hidden');
+        if (captureBtn) captureBtn.disabled = false;
         appState.cameraTorchOn = false;
+        setCameraLockedVisualState(false);
         if (torchBtn) {
             torchBtn.classList.add('hidden');
             torchBtn.classList.remove('torch-active');
@@ -1524,27 +1599,30 @@
         }
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            errBox.innerHTML =
-                '<strong>Chế độ HTTP mạng LAN:</strong> Trình duyệt khóa luồng Video trực tiếp trên địa chỉ không có HTTPS. ' +
-                'Hãy bấm nút <strong>"Camera Gốc HD (iOS/Android)"</strong> bên dưới để chụp nét tối đa và AI tự bắt 4 góc A4 ngay!';
-            errBox.classList.remove('hidden');
-            captureBtn.disabled = true;
-            if (hud) hud.textContent = 'Sẵn sàng chụp qua Camera gốc HD';
+            if (errBox) {
+                errBox.innerHTML =
+                    '<strong>Chế độ HTTP mạng LAN:</strong> Trình duyệt khóa luồng Video trực tiếp trên địa chỉ chưa bật HTTPS.<br>' +
+                    'Hãy bấm nút <strong>"Camera Gốc HD"</strong> bên dưới để chụp độ phân giải tối đa và AI tự bắt 4 góc ngay!';
+                errBox.classList.remove('hidden');
+            }
+            if (captureBtn) captureBtn.disabled = true;
+            if (hud) hud.textContent = 'Bấm "Camera Gốc HD" bên dưới để chụp nét tối đa';
             return;
         }
 
         try {
+            // Request natural 4:3 full-sensor optical FOV (prevents 16:9 digital sensor crop on iPhone & Android)
             const stream = await navigator.mediaDevices.getUserMedia({
                 video: {
                     facingMode: { ideal: appState.cameraFacing },
-                    width: { ideal: 2560 },
+                    width: { ideal: 1920 },
                     height: { ideal: 1440 }
                 },
                 audio: false
             });
             appState.cameraStream = stream;
             const video = document.getElementById('cameraVideo');
-            video.srcObject = stream;
+            if (video) video.srcObject = stream;
 
             // Detect hardware Flash/Torch capability on rear smartphone camera
             setTimeout(() => {
@@ -1559,10 +1637,12 @@
 
             startLiveAiQuadLoop();
         } catch (_) {
-            errBox.innerHTML =
-                'Không mở được luồng Camera trực tiếp. Hãy cấp quyền Camera cho ứng dụng hoặc bấm <strong>"Camera Gốc HD (iOS/Android)"</strong> để chụp trực tiếp!';
-            errBox.classList.remove('hidden');
-            captureBtn.disabled = true;
+            if (errBox) {
+                errBox.innerHTML =
+                    'Không mở được luồng Camera trực tiếp. Hãy cấp quyền Camera cho ứng dụng hoặc bấm <strong>"Camera Gốc HD"</strong> ở thanh dưới để chụp ngay!';
+                errBox.classList.remove('hidden');
+            }
+            if (captureBtn) captureBtn.disabled = true;
         }
     }
 
@@ -1572,45 +1652,76 @@
 
         appState.cameraAiTimer = setInterval(() => {
             const video = document.getElementById('cameraVideo');
+            const wrap = document.getElementById('cameraViewportWrap');
             const overlay = document.getElementById('cameraAiOverlay');
             const hud = document.getElementById('cameraHudStatus');
             if (!video || !overlay || !video.videoWidth || !video.videoHeight) return;
 
-            overlay.width = video.clientWidth || video.videoWidth;
-            overlay.height = video.clientHeight || video.videoHeight;
+            const boxW = (wrap ? wrap.clientWidth : video.clientWidth) || video.videoWidth;
+            const boxH = (wrap ? wrap.clientHeight : video.clientHeight) || video.videoHeight;
+            overlay.width = boxW;
+            overlay.height = boxH;
             const octx = overlay.getContext('2d');
-            octx.clearRect(0, 0, overlay.width, overlay.height);
+            octx.clearRect(0, 0, boxW, boxH);
 
             // Sheet-swap cooldown after Batch Auto-Shutter so user has 2.2s to place next page
             if (Date.now() < appState.cameraCooldownUntil) {
+                setCameraLockedVisualState(false);
                 if (hud) {
                     hud.textContent = `✓ Đã chụp trang ${appState.cameraBatchPages.length} — Đưa tờ tiếp theo vào khung...`;
                 }
                 return;
             }
 
-            // Sample downscaled video frame for 60fps smooth real-time AI quad tracking
-            const pw = 320;
-            const ph = Math.max(120, Math.round((video.videoHeight / video.videoWidth) * pw));
+            const map = computeCameraViewportMapping(video, boxW, boxH, appState.cameraFitMode || 'cover');
+
+            // Sample ONLY the visible camera region so AI 4-corner detection matches what user frames 100%
+            const pw = 340;
+            const ph = Math.max(140, Math.round((map.srcH / map.srcW) * pw));
             probeCanvas.width = pw;
             probeCanvas.height = ph;
             const pctx = probeCanvas.getContext('2d');
-            pctx.drawImage(video, 0, 0, pw, ph);
+            pctx.drawImage(video, map.srcX, map.srcY, map.srcW, map.srcH, 0, 0, pw, ph);
             const img = pctx.getImageData(0, 0, pw, ph);
 
-            const res = VisionAI.detectDocumentQuadFromPixels(img.data, pw, ph, { padPct: 0, modeHint: 'a4_auto' });
+            const modeHint = appState.cameraTarget === 'a4' ? 'a4_auto' : 'free_3d';
+            const res = VisionAI.detectDocumentQuadFromPixels(img.data, pw, ph, { padPct: 0, modeHint });
 
-            // Account for object-fit: cover mapping between video intrinsic size and displayed box
-            const boxW = overlay.width, boxH = overlay.height;
-            const scaleCover = Math.max(boxW / pw, boxH / ph);
-            const offX = (boxW - pw * scaleCover) * 0.5;
-            const offY = (boxH - ph * scaleCover) * 0.5;
-
-            if (res.detected && res.confidence >= 0.48) {
-                const pts = res.corners.map(p => ({
-                    x: p.x * scaleCover + offX,
-                    y: p.y * scaleCover + offY
+            if (res.detected && res.confidence >= 0.52) {
+                const normCorners = res.corners.map(p => ({
+                    x: p.x / pw,
+                    y: p.y / ph
                 }));
+
+                // Temporal EMA smoothing to eliminate hand-tremor jitter while tracking real movement
+                let normDelta = 1.0;
+                if (appState.cameraSmoothedQuad) {
+                    normDelta = 0;
+                    for (let i = 0; i < 4; i++) {
+                        normDelta += Math.hypot(
+                            normCorners[i].x - appState.cameraSmoothedQuad[i].x,
+                            normCorners[i].y - appState.cameraSmoothedQuad[i].y
+                        );
+                    }
+                    normDelta *= 0.25;
+                }
+
+                if (!appState.cameraSmoothedQuad || normDelta > 0.14) {
+                    appState.cameraSmoothedQuad = normCorners;
+                } else {
+                    const alpha = 0.48;
+                    appState.cameraSmoothedQuad = appState.cameraSmoothedQuad.map((prev, i) => ({
+                        x: prev.x * (1 - alpha) + normCorners[i].x * alpha,
+                        y: prev.y * (1 - alpha) + normCorners[i].y * alpha
+                    }));
+                }
+
+                const pts = appState.cameraSmoothedQuad.map(p => ({
+                    x: map.dispX + p.x * map.dispW,
+                    y: map.dispY + p.y * map.dispH
+                }));
+
+                setCameraLockedVisualState(true);
 
                 octx.save();
                 octx.beginPath();
@@ -1619,13 +1730,18 @@
                 octx.lineTo(pts[2].x, pts[2].y);
                 octx.lineTo(pts[3].x, pts[3].y);
                 octx.closePath();
-                octx.fillStyle = 'rgba(16, 185, 129, 0.20)';
+                octx.fillStyle = 'rgba(16, 185, 129, 0.22)';
                 octx.fill();
-                octx.lineWidth = 3;
+                octx.lineWidth = 3.2;
                 octx.strokeStyle = '#10b981';
                 octx.stroke();
 
                 pts.forEach(pt => {
+                    octx.beginPath();
+                    octx.arc(pt.x, pt.y, 11, 0, Math.PI * 2);
+                    octx.fillStyle = 'rgba(16, 185, 129, 0.28)';
+                    octx.fill();
+
                     octx.beginPath();
                     octx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
                     octx.fillStyle = '#ffffff';
@@ -1636,47 +1752,45 @@
                 });
                 octx.restore();
 
-                // Check frame-to-frame stability for Auto-Shutter
-                let delta = 999;
-                if (appState.cameraLastQuad) {
-                    delta = 0;
-                    for (let i = 0; i < 4; i++) {
-                        delta += Math.hypot(
-                            res.corners[i].x - appState.cameraLastQuad[i].x,
-                            res.corners[i].y - appState.cameraLastQuad[i].y
-                        );
-                    }
-                    delta *= 0.25;
-                }
-                appState.cameraLastQuad = res.corners;
+                appState.cameraLastQuad = normCorners;
 
-                if (delta < 7.5 && res.confidence >= 0.62) {
+                if (normDelta < 0.022 && res.confidence >= 0.64) {
                     appState.cameraStableFrames++;
                     if (appState.cameraStableFrames === 2 && window.MobileNative) {
                         MobileNative.triggerHapticFeedback('light');
                     }
-                    if (hud) hud.textContent = `✓ Đã khóa 4 điểm A4 (${Math.min(100, appState.cameraStableFrames * 25)}%) — Giữ yên...`;
+                    if (hud) {
+                        hud.textContent = `✓ Đã khóa chuẩn 4 góc (${Math.min(100, appState.cameraStableFrames * 20)}%) — Giữ yên...`;
+                    }
                     const autoShutter = document.getElementById('toggleAutoShutter')?.checked;
-                    if (autoShutter && appState.cameraStableFrames >= 4) {
+                    if (autoShutter && appState.cameraStableFrames >= 5) {
                         appState.cameraStableFrames = 0;
                         captureCameraFrame();
                     }
                 } else {
                     appState.cameraStableFrames = Math.max(0, appState.cameraStableFrames - 1);
-                    if (hud) hud.textContent = 'AI đã thấy 4 góc trang giấy — Giữ chắc tay để làm phẳng';
+                    if (hud) hud.textContent = 'Đã nhận diện 4 góc tài liệu — Giữ chắc tay để lấy nét';
                 }
             } else {
                 appState.cameraStableFrames = 0;
                 appState.cameraLastQuad = null;
-                if (hud) hud.textContent = 'Đưa toàn bộ 4 góc trang A4 vào khung hình...';
+                appState.cameraSmoothedQuad = null;
+                setCameraLockedVisualState(false);
+                if (hud) {
+                    hud.textContent = appState.cameraTarget === 'a4'
+                        ? 'Đưa đủ 4 góc trang giấy A4 vào khung dẫn hướng...'
+                        : 'Đưa đủ 4 góc giấy tờ / thẻ vào khung dẫn hướng...';
+                }
             }
-        }, 230);
+        }, 160);
     }
 
     function stopCameraStream() {
         clearInterval(appState.cameraAiTimer);
         appState.cameraAiTimer = null;
         appState.cameraTorchOn = false;
+        appState.cameraSmoothedQuad = null;
+        setCameraLockedVisualState(false);
         if (appState.cameraStream) {
             appState.cameraStream.getTracks().forEach(t => t.stop());
             appState.cameraStream = null;
@@ -1732,12 +1846,23 @@
 
     function captureCameraFrame() {
         const video = document.getElementById('cameraVideo');
-        if (!video.videoWidth || !video.videoHeight) return;
+        const wrap = document.getElementById('cameraViewportWrap');
+        if (!video || !video.videoWidth || !video.videoHeight) return;
+
+        const boxW = (wrap ? wrap.clientWidth : video.clientWidth) || video.videoWidth;
+        const boxH = (wrap ? wrap.clientHeight : video.clientHeight) || video.videoHeight;
+        const map = computeCameraViewportMapping(video, boxW, boxH, appState.cameraFitMode || 'cover');
+
+        // Capture exact visible HD viewport region (100% WYSIWYG match with viewfinder framing!)
+        const sx = Math.max(0, Math.round(map.srcX));
+        const sy = Math.max(0, Math.round(map.srcY));
+        const sw = Math.min(video.videoWidth - sx, Math.max(1, Math.round(map.srcW)));
+        const sh = Math.min(video.videoHeight - sy, Math.max(1, Math.round(map.srcH)));
 
         const c = document.createElement('canvas');
-        c.width = video.videoWidth;
-        c.height = video.videoHeight;
-        c.getContext('2d').drawImage(video, 0, 0);
+        c.width = sw;
+        c.height = sh;
+        c.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
 
         triggerShutterVisualAndHaptic();
 
@@ -1758,6 +1883,7 @@
             });
             appState.cameraCooldownUntil = Date.now() + 2200;
             appState.cameraStableFrames = 0;
+            appState.cameraSmoothedQuad = null;
             syncCameraBatchTrayUI();
             showToast(`Đã chụp trang ${appState.cameraBatchPages.length} — Đưa trang kế tiếp vào!`);
             return;
@@ -3973,22 +4099,22 @@
     }
 
     /* =========================================================================
-       11D. v4.0 IN-APP GITHUB AUTO-UPDATER UI CONTROLLER
+       11D. APP INFO (VERSION & COPYRIGHT) + IN-APP GITHUB AUTO-UPDATER CONTROLLER
        ========================================================================= */
 
     const _localDefaultReleaseDate = '2026-12-20';
     const _localDefaultChangelog = [
-        'Chuyển đổi hoàn chỉnh sang Ứng dụng tải về trên iOS (.mobileconfig / Fullscreen App / Xcode) và Android (.APK đã ký chứng chỉ bảo mật v2+v3).',
-        'Đóng gói nội bộ toàn bộ thư viện xử lý PDF & ảnh iPhone (.HEIC) giúp quét tài liệu, làm sạch OmniFix, ký số và xuất PDF hoạt động 100% Offline không cần mạng.',
-        'Bổ sung chế độ Quét Hàng Loạt Liên Tục (Batch Scan), bật/tắt Đèn Flash chiếu sáng, Rung phản hồi xúc giác (Haptics) và hỗ trợ nút Back vật lý trên Android.',
-        'Nâng cấp Cầu nối lưu & chia sẻ tệp gốc (Native Filesystem & Share Sheet) tương thích trực tiếp với ứng dụng Tệp iOS, Zalo, AirDrop và bộ nhớ Android (tên file sạch 0% dấu gạch dưới _).',
-        'Tích hợp Hệ thống Tự động kiểm tra & Cập nhật phần mềm trực tiếp từ GitHub ngay bên trong ứng dụng (giữ nguyên 100% dữ liệu Kho hồ sơ).'
+        'Nâng cấp giao diện Camera Quét AI lên Full màn hình tràn viền 100% (tích hợp khung dẫn hướng 4 góc A4, nút chuyển Full màn / Toàn khung cảm biến và thanh điều khiển nổi không che khuất nút Flash).',
+        'Tối ưu thuật toán AI nhận diện 4 góc tài liệu (kiểm định vector pháp tuyến cạnh thẳng, độ tương phản trong/ngoài mép giấy, độ phẳng nền giấy và lọc mượt chống rung tay EMA, triệt tiêu bắt nhầm nền sàn/vật thể nhiễu).',
+        'Chuẩn hóa tên hiển thị ứng dụng bên ngoài thuần túy là ScanRinPro (không gắn hậu tố v...), đồng thời tập trung đầy đủ số Phiên bản, Bản quyền và Tự cập nhật GitHub vào mục Thông tin phần mềm bên trong ứng dụng.'
     ];
     let _githubBannerDismissed = false;
 
     function renderUpdateChangelogItems(items, releaseDate) {
         const listEl = document.getElementById('updChangelogList');
         const dateEl = document.getElementById('updReleaseDateText');
+        const aboutVer = document.getElementById('aboutVersionBadge');
+        if (aboutVer) aboutVer.textContent = `Phiên bản ${APP_VERSION}`;
         if (dateEl) dateEl.textContent = releaseDate || _localDefaultReleaseDate;
         if (!listEl) return;
         const safeList = Array.isArray(items) && items.length ? items : _localDefaultChangelog;
@@ -3996,12 +4122,11 @@
     }
 
     function applyUpdateCheckResultToUI(res) {
+        const aboutVer = document.getElementById('aboutVersionBadge');
         const curEl = document.getElementById('updCurrentVerText');
         const latEl = document.getElementById('updLatestVerText');
         const badgeEl = document.getElementById('updStatusBadge');
         const msgEl = document.getElementById('updMessageBanner');
-        const chipBtn = document.getElementById('btnVersionUpdateChip');
-        const chipDot = document.getElementById('updateChipDot');
         const hdrDot = document.getElementById('updateHeaderBtnDot');
         const hdrLbl = document.getElementById('updateHeaderBtnLabel');
         const bannerEl = document.getElementById('githubUpdateBanner');
@@ -4012,14 +4137,15 @@
         const hasUpd = Boolean(res && res.ok && res.hasUpdate);
         const latestVer = (res && res.latestVersion) ? res.latestVersion : APP_VERSION;
 
-        if (curEl) curEl.textContent = `v${APP_VERSION}`;
-        if (latEl) latEl.textContent = `v${latestVer}`;
+        if (aboutVer) aboutVer.textContent = `Phiên bản ${APP_VERSION}`;
+        if (curEl) curEl.textContent = APP_VERSION;
+        if (latEl) latEl.textContent = latestVer;
 
         if (badgeEl) {
             if (!res || !res.ok) {
                 badgeEl.textContent = 'Chế độ Offline';
             } else if (hasUpd) {
-                badgeEl.textContent = `Có bản mới v${latestVer}`;
+                badgeEl.textContent = `Có bản mới ${latestVer}`;
             } else {
                 badgeEl.textContent = 'Đang là bản mới nhất';
             }
@@ -4030,28 +4156,30 @@
                 msgEl.textContent = res?.error || 'Thiết bị đang ngoại tuyến. Mọi tính năng quét, làm sạch OmniFix và xuất PDF vẫn hoạt động Offline 100%.';
                 msgEl.style.borderColor = 'var(--lg-border-outer)';
             } else if (hasUpd) {
-                msgEl.textContent = `🎉 Đã phát hiện bản cập nhật mới ScanRinPro v${latestVer} trên GitHub! Bấm nút bên dưới để nâng cấp trực tiếp trong 2 giây (giữ nguyên 100% tài liệu trong Kho hồ sơ).`;
+                msgEl.textContent = `🎉 Đã phát hiện bản cập nhật mới ScanRinPro (${latestVer}) trên GitHub! Bấm nút bên dưới để nâng cấp trực tiếp trong 2 giây (giữ nguyên 100% tài liệu trong Kho hồ sơ).`;
                 msgEl.style.borderColor = 'rgba(16, 185, 129, 0.55)';
             } else {
-                msgEl.textContent = `✓ Ứng dụng ScanRinPro v${APP_VERSION} đang ở phiên bản mới nhất từ kho lưu trữ GitHub chính thức.`;
+                msgEl.textContent = `✓ Phần mềm ScanRinPro (Phiên bản ${APP_VERSION}) đang ở bản mới nhất từ kho lưu trữ GitHub chính thức.`;
                 msgEl.style.borderColor = 'var(--lg-border-outer)';
             }
         }
 
+        const useRemoteNotes = Boolean(
+            res?.remote?.changelog?.length &&
+            (hasUpd || (window.AutoUpdater && AutoUpdater.compareSemver(res.remote.version, APP_VERSION) >= 0))
+        );
         renderUpdateChangelogItems(
-            res?.remote?.changelog || _localDefaultChangelog,
-            res?.remote?.releasedAt || _localDefaultReleaseDate
+            useRemoteNotes ? res.remote.changelog : _localDefaultChangelog,
+            useRemoteNotes ? res.remote.releasedAt : _localDefaultReleaseDate
         );
 
-        chipBtn?.classList.toggle('has-update', hasUpd);
-        chipDot?.classList.toggle('hidden', !hasUpd);
         hdrDot?.classList.toggle('hidden', !hasUpd);
-        if (hdrLbl) hdrLbl.textContent = hasUpd ? 'Cập nhật (Mới)' : 'Cập nhật';
+        if (hdrLbl) hdrLbl.textContent = hasUpd ? 'Thông tin (Mới)' : 'Thông tin';
 
         if (bannerEl) {
             if (hasUpd && !_githubBannerDismissed) {
                 if (bannerTitle) {
-                    bannerTitle.textContent = `Đã có phiên bản mới ScanRinPro v${latestVer} trên GitHub!`;
+                    bannerTitle.textContent = `Đã có bản cập nhật mới (${latestVer}) trên GitHub!`;
                 }
                 bannerEl.classList.remove('hidden');
             } else {
@@ -4062,7 +4190,7 @@
         if (btnApply) {
             btnApply.classList.toggle('hidden', !hasUpd);
             if (hasUpd) {
-                btnApply.textContent = `⚡ CẬP NHẬT NGAY LÊN BẢN v${latestVer} (2 GIÂY)`;
+                btnApply.textContent = `⚡ CẬP NHẬT NGAY LÊN BẢN ${latestVer} (2 GIÂY)`;
             }
         }
 
@@ -4078,6 +4206,12 @@
         if (cached) {
             applyUpdateCheckResultToUI(cached);
         } else {
+            const aboutVer = document.getElementById('aboutVersionBadge');
+            const curEl = document.getElementById('updCurrentVerText');
+            const latEl = document.getElementById('updLatestVerText');
+            if (aboutVer) aboutVer.textContent = `Phiên bản ${APP_VERSION}`;
+            if (curEl) curEl.textContent = APP_VERSION;
+            if (latEl) latEl.textContent = APP_VERSION;
             renderUpdateChangelogItems(_localDefaultChangelog, _localDefaultReleaseDate);
         }
         document.getElementById('updateAppModal')?.classList.remove('hidden');
@@ -4113,9 +4247,9 @@
                 if (!res || !res.ok) {
                     showToast(res?.error || 'Không kết nối được GitHub lúc này.');
                 } else if (res.hasUpdate) {
-                    showToast(`🎉 Đã tìm thấy phiên bản mới v${res.latestVersion} trên GitHub!`);
+                    showToast(`🎉 Đã tìm thấy phiên bản mới ${res.latestVersion} trên GitHub!`);
                 } else {
-                    showToast(`✓ Bạn đang dùng phiên bản mới nhất (v${APP_VERSION})!`);
+                    showToast(`✓ Bạn đang dùng phiên bản mới nhất (${APP_VERSION})!`);
                 }
             }
             return res;
@@ -4127,7 +4261,7 @@
         }
     }
 
-    async function simulateGithubUpdatePreview(mockVer = '4.1.0') {
+    async function simulateGithubUpdatePreview(mockVer = '4.2.0') {
         if (!window.AutoUpdater) return null;
         _githubBannerDismissed = false;
         const res = await AutoUpdater.checkForGithubUpdate(APP_VERSION, {
@@ -4247,7 +4381,7 @@
             if (updatedParam) {
                 const cleanVer = String(updatedParam).replace(/[^0-9.a-zA-Z_-]/g, '').slice(0, 20);
                 setTimeout(() => {
-                    showToast(`✓ Đã cập nhật phần mềm lên phiên bản v${cleanVer || APP_VERSION} thành công!`);
+                    showToast(`✓ Đã cập nhật phần mềm lên phiên bản ${cleanVer || APP_VERSION} thành công!`);
                 }, 280);
                 try {
                     const cleanUrl = new URL(window.location.href);
@@ -4345,6 +4479,7 @@
         handleNativeCameraCapture,
         openNativeHdCameraFromModal,
         openCameraModal,
+        toggleCameraViewFitMode,
         switchCameraFacing,
         toggleCameraTorch,
         undoLastBatchCapture,

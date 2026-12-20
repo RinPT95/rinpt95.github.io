@@ -1,17 +1,15 @@
 {
   "app": "ScanRinPro",
-  "version": "4.0.0",
-  "versionCode": 400,
+  "version": "4.1.0",
+  "versionCode": 410,
   "releasedAt": "2026-12-20",
   "webUrl": "https://rinpt95.github.io/",
   "apkUrl": "https://rinpt95.github.io/downloads/ScanRinPro.apk",
   "iosProfileUrl": "https://rinpt95.github.io/downloads/ScanRinPro-iOS.mobileconfig",
-  "releasePageUrl": "https://github.com/RinPT95/ScanRinPro/releases/tag/v4.0.0",
+  "releasePageUrl": "https://github.com/RinPT95/ScanRinPro/releases/tag/v4.1.0",
   "changelog": [
-    "Chuyển đổi hoàn chỉnh sang Ứng dụng tải về trên iOS (.mobileconfig / Fullscreen App / Xcode) và Android (.APK đã ký chứng chỉ bảo mật v2+v3).",
-    "Đóng gói nội bộ toàn bộ thư viện xử lý PDF & ảnh iPhone (.HEIC) giúp quét tài liệu, làm sạch OmniFix, ký số và xuất PDF hoạt động 100% Offline không cần mạng.",
-    "Bổ sung chế độ Quét Hàng Loạt Liên Tục (Batch Scan), bật/tắt Đèn Flash chiếu sáng, Rung phản hồi xúc giác (Haptics) và hỗ trợ nút Back vật lý trên Android.",
-    "Nâng cấp Cầu nối lưu & chia sẻ tệp gốc (Native Filesystem & Share Sheet) tương thích trực tiếp với ứng dụng Tệp iOS, Zalo, AirDrop và bộ nhớ Android (tên file sạch 0% dấu gạch dưới _).",
-    "Tích hợp Hệ thống Tự động kiểm tra & Cập nhật phần mềm trực tiếp từ GitHub ngay bên trong ứng dụng (giữ nguyên 100% dữ liệu Kho hồ sơ)."
+    "Nâng cấp giao diện Camera Quét AI lên Full màn hình tràn viền 100% (tích hợp khung dẫn hướng 4 góc A4, nút chuyển Full màn / Toàn khung cảm biến và thanh điều khiển nổi không che khuất nút Flash).",
+    "Tối ưu thuật toán AI nhận diện 4 góc tài liệu (kiểm định vector pháp tuyến cạnh thẳng, độ tương phản trong/ngoài mép giấy, độ phẳng nền giấy và lọc mượt chống rung tay EMA, triệt tiêu bắt nhầm nền sàn/vật thể nhiễu).",
+    "Chuẩn hóa tên hiển thị ứng dụng bên ngoài thuần túy là ScanRinPro (không gắn hậu tố v...), đồng thời tập trung đầy đủ số Phiên bản, Bản quyền và Tự cập nhật GitHub vào mục Thông tin phần mềm bên trong ứng dụng."
   ]
 }
