@@ -250,30 +250,20 @@ body::before {
 .brand-logo-orb {
     width: 42px;
     height: 42px;
-    border-radius: 13px;
-    background: linear-gradient(145deg, rgba(10, 102, 230, 0.94) 0%, rgba(2, 132, 199, 0.92) 55%, rgba(13, 148, 136, 0.92) 100%);
+    border-radius: 11px;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow:
-        inset 0 1.5px 1px rgba(255, 255, 255, 0.55),
-        inset 0 -1.5px 2px rgba(0, 0, 0, 0.2),
-        0 6px 16px -3px rgba(10, 102, 230, 0.42);
+    filter: drop-shadow(0 5px 12px rgba(10, 88, 202, 0.34));
     flex-shrink: 0;
     position: relative;
-    overflow: hidden;
 }
 
-.brand-logo-orb::after {
-    content: '';
-    position: absolute;
-    top: -40%;
-    left: -20%;
-    width: 140%;
-    height: 75%;
-    background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.42) 0%, transparent 70%);
-    transform: rotate(-18deg);
-    pointer-events: none;
+.brand-logo-img {
+    width: 42px;
+    height: 42px;
+    display: block;
+    object-fit: contain;
 }
 
 .brand-titles h1 {
@@ -1755,6 +1745,24 @@ html[data-layout="mobile"] .header-glass-bar {
     border-radius: 20px;
 }
 
+html[data-layout="mobile"] .header-glass-bar > .lg-segmented {
+    width: 100%;
+    max-width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    box-sizing: border-box;
+}
+
+html[data-layout="mobile"] .header-glass-bar > .lg-segmented .lg-seg-btn {
+    justify-content: center;
+    padding: 6.5px 6px;
+    font-size: 11.4px;
+    gap: 5px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 html[data-layout="mobile"] .brand-titles p,
 html[data-layout="mobile"] .desktop-only-ctrl {
     display: none !important;
@@ -2447,15 +2455,62 @@ html[data-layout="mobile"] .modal-backdrop {
     padding: 0 0 0 18px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    font-size: 12.3px;
-    line-height: 1.52;
+    gap: 4px;
+    font-size: 12.1px;
+    line-height: 1.48;
     color: var(--text-secondary);
     text-align: left;
 }
 
 .changelog-clean-list li {
     padding-left: 2px;
+}
+
+.version-history-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 235px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.ver-history-card {
+    padding: 8px 11px;
+    border-radius: 10px;
+    background: var(--lg-fill-well);
+    border: 1px solid var(--lg-border-outer);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.ver-history-card.is-current {
+    background: linear-gradient(135deg, rgba(10, 102, 230, 0.08), rgba(16, 185, 129, 0.08));
+    border-color: rgba(10, 102, 230, 0.32);
+}
+
+.ver-history-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.ver-history-tag {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.ver-history-card.is-current .ver-history-tag {
+    color: var(--accent-blue);
+}
+
+.ver-history-date {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
 }
 
 /* ============================================================================

@@ -25,7 +25,7 @@
             : 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
 
-    const APP_VERSION = '4.1.0';
+    const APP_VERSION = '4.2.0';
 
     const PRESETS = {
         cccd_exact:     { w: 85.6,  h: 53.98, rounded: true  },
@@ -46,10 +46,11 @@
             finalDataUrl: null,
             corners: null,
             fineRotate: 0,
-            bgMode: 'white_bg',
+            bgMode: 'clear_natural',
             brightness: 0,
             contrast: 0,
-            filename: ''
+            filename: '',
+            detectedLabel: ''
         };
     }
 
@@ -465,7 +466,7 @@
 
     function addA4ScannedPage(canvas, name, isFromPdf = false) {
         const autoScan = document.getElementById('toggleAutoScan').checked;
-        const globalBg = document.getElementById('mpGlobalBgMode').value || 'white_bg';
+        const globalBg = document.getElementById('mpGlobalBgMode').value || 'clear_natural';
         const maxEdge = getMaxWorkingPixels();
 
         const raw = cloneCanvas(canvas);
@@ -507,7 +508,7 @@
             brightness: 0,
             contrast: 0,
             omniFix: {
-                removeShadowsAndGlare: autoScan && !isFromPdf,
+                removeShadowsAndGlare: false,
                 removeCreasesAndStains: false,
                 removeFingerOcclusion: autoScan && !isFromPdf,
                 removeBleedThrough: false,
@@ -545,7 +546,7 @@
             aspectInfo.targetH,
             true
         );
-        pageObj.beforeDataUrl = pageObj.warpedCanvas.toDataURL('image/jpeg', 0.85);
+        pageObj.beforeDataUrl = pageObj.warpedCanvas.toDataURL('image/jpeg', 0.88);
 
         if (runAutoContentDeskew) {
             pageObj.fineRotate = VisionAI.detectTextDeskewCanvas(pageObj.warpedCanvas, 5.5);
@@ -560,7 +561,7 @@
             contrast: pageObj.contrast,
             omniFix: pageObj.omniFix
         });
-        pageObj.dataUrl = pageObj.processedCanvas.toDataURL('image/jpeg', 0.93);
+        pageObj.dataUrl = pageObj.processedCanvas.toDataURL('image/jpeg', 0.96);
     }
 
     function getSelectedA4Page() {
@@ -845,16 +846,16 @@
 
     function cleanAllMultiPages() {
         if (!appState.multiPages.length) return;
-        setStatus('AI đang làm phẳng nền trắng & khử bóng cho tất cả các trang...', 'busy');
+        setStatus('AI đang làm rõ nét tự nhiên (sáng nhẹ chống lóa) cho tất cả các trang...', 'busy');
         setTimeout(() => {
             appState.multiPages.forEach(p => {
-                p.bgMode = 'white_bg';
+                p.bgMode = 'clear_natural';
                 reprocessA4PageEnhancement(p);
             });
             renderMultiPagesGrid();
             syncActiveA4StageUI();
-            setStatus(`Đã làm phẳng trắng toàn bộ ${appState.multiPages.length} trang.`);
-            showToast('Đã làm phẳng trắng tất cả các trang!');
+            setStatus(`Đã làm rõ nét tự nhiên toàn bộ ${appState.multiPages.length} trang.`);
+            showToast('Đã làm rõ nét tự nhiên tất cả các trang!');
         }, 25);
     }
 
@@ -875,8 +876,24 @@
     }
 
     /* =========================================================================
-       5. MODE 2: DUAL-SIDE ID / DOCUMENT 1:1 MILLIMETER WORKFLOW
+       5. MODE 2: DUAL-SIDE ID / CCCD 1:1 MILLIMETER WORKFLOW + AUTO FRONT/BACK AI
        ========================================================================= */
+
+    function rotateCanvas180(src) {
+        const c = document.createElement('canvas');
+        c.width = src.width;
+        c.height = src.height;
+        const ctx = c.getContext('2d');
+        ctx.translate(c.width, c.height);
+        ctx.rotate(Math.PI);
+        ctx.drawImage(src, 0, 0);
+        return c;
+    }
+
+    function isCccdAutoClassifyEnabled() {
+        const chk = document.getElementById('chkAutoDetectCccdSide');
+        return (!chk || chk.checked) && appState.config.preset !== 'full_a4_single';
+    }
 
     function selectActiveStage(side, event) {
         appState.activeStage = side;
@@ -898,13 +915,9 @@
         return { w: Math.max(300, Math.min(2200, Math.round(baseH * aspect))), h: baseH };
     }
 
-    function loadCanvasIntoSlot(side, canvas, filename = '') {
-        const slot = appState[side];
+    function prepareAndDewarpDualCard(canvas) {
         const autoScan = document.getElementById('toggleAutoScan').checked;
-
         let prepared = cloneCanvas(canvas);
-        // Only auto-rotate portrait capture to landscape when active preset is distinctly landscape (e.g. CCCD 85.6x53.98),
-        // NEVER distort portrait A4 when preset is full_a4_single!
         if (
             prepared.height > prepared.width * 1.18 &&
             appState.config.widthMm > appState.config.heightMm * 1.15
@@ -912,38 +925,86 @@
             prepared = rotateCanvas90(prepared, -90);
         }
 
-        slot.originalCanvas = cloneCanvas(prepared);
-        slot.rawCanvas = cloneCanvas(prepared);
-        slot.filename = (filename || '').replace(/_+/g, ' ');
-        slot.fineRotate = 0;
-        slot.brightness = 0;
-        slot.contrast = 0;
-
+        let corners;
         if (autoScan) {
-            const aiRes = VisionAI.detectDocumentQuadCanvas(slot.rawCanvas, {
+            const aiRes = VisionAI.detectDocumentQuadCanvas(prepared, {
                 padPct: appState.config.marginPadPct,
                 modeHint: 'freeform'
             });
-            slot.corners = aiRes.corners;
-            slot.bgMode = document.getElementById('bgMode_' + side).value || 'white_bg';
+            corners = aiRes.corners;
         } else {
-            slot.corners = [
+            corners = [
                 { x: 0, y: 0 },
-                { x: slot.rawCanvas.width - 1, y: 0 },
-                { x: slot.rawCanvas.width - 1, y: slot.rawCanvas.height - 1 },
-                { x: 0, y: slot.rawCanvas.height - 1 }
+                { x: prepared.width - 1, y: 0 },
+                { x: prepared.width - 1, y: prepared.height - 1 },
+                { x: 0, y: prepared.height - 1 }
             ];
         }
 
         const { w, h } = getTargetCardPixelSize();
-        slot.warpedCanvas = VisionAI.warpPerspectiveCanvas(slot.rawCanvas, slot.corners, w, h, true);
+        let warped = VisionAI.warpPerspectiveCanvas(prepared, corners, w, h, true);
+        let classify = VisionAI.classifyCccdSideCanvas ? VisionAI.classifyCccdSideCanvas(warped) : null;
 
-        if (autoScan) {
-            slot.fineRotate = VisionAI.detectTextDeskewCanvas(slot.warpedCanvas, 6.5);
+        // If AI detects the CCCD was photographed upside-down (180°), automatically upright both source & warped card
+        if (classify && classify.needsRotate180) {
+            const rw = prepared.width, rh = prepared.height;
+            prepared = rotateCanvas180(prepared);
+            corners = VisionAI.orderQuadCornersClockwise(
+                corners.map(pt => ({ x: rw - 1 - pt.x, y: rh - 1 - pt.y }))
+            );
+            warped = rotateCanvas180(warped);
+            classify = VisionAI.classifyCccdSideCanvas(warped);
         }
 
+        const fineRotate = autoScan ? VisionAI.detectTextDeskewCanvas(warped, 6.5) : 0;
+        return { prepared, corners, warped, fineRotate, classify };
+    }
+
+    function commitPreparedCardToSlot(side, prep, filename = '', customBadgeLabel = '') {
+        const slot = appState[side];
+        const autoScan = document.getElementById('toggleAutoScan').checked;
+        slot.originalCanvas = cloneCanvas(prep.prepared);
+        slot.rawCanvas = cloneCanvas(prep.prepared);
+        slot.corners = prep.corners;
+        slot.warpedCanvas = prep.warped;
+        slot.filename = (filename || '').replace(/_+/g, ' ');
+        slot.detectedLabel = customBadgeLabel || '';
+        slot.fineRotate = prep.fineRotate;
+        slot.brightness = 0;
+        slot.contrast = 0;
+        if (autoScan) {
+            slot.bgMode = document.getElementById('bgMode_' + side).value || 'clear_natural';
+        }
         syncSlotControlsUI(side);
         reprocessSlotAndRender(side);
+    }
+
+    function loadCanvasIntoSlot(side, canvas, filename = '') {
+        const prep = prepareAndDewarpDualCard(canvas);
+        const label = (isCccdAutoClassifyEnabled() && prep.classify && prep.classify.confidence >= 0.56)
+            ? prep.classify.summaryLabel
+            : '';
+        commitPreparedCardToSlot(side, prep, filename, label);
+    }
+
+    function ingestAndAutoRouteCccdCanvas(canvas, filename = '', preferredSide = 'front') {
+        const prep = prepareAndDewarpDualCard(canvas);
+        let targetSide = preferredSide === 'back' ? 'back' : 'front';
+        let label = '';
+
+        if (isCccdAutoClassifyEnabled() && prep.classify && prep.classify.confidence >= 0.56) {
+            targetSide = prep.classify.side;
+            label = prep.classify.summaryLabel;
+        }
+
+        commitPreparedCardToSlot(targetSide, prep, filename, label);
+        appState.activeStage = targetSide;
+        document.getElementById('stage_front')?.classList.toggle('active-paste-target', targetSide === 'front');
+        document.getElementById('stage_back')?.classList.toggle('active-paste-target', targetSide === 'back');
+        if (appState.device.effectiveLayout === 'mobile') {
+            switchMobileDualPane(targetSide);
+        }
+        return { targetSide, classify: prep.classify, label };
     }
 
     function reprocessSlotAndRender(side) {
@@ -972,7 +1033,9 @@
         document.getElementById('stage_' + side).classList.add('has-image');
 
         const chip = document.getElementById('statusChip_' + side);
-        chip.textContent = slot.filename ? `✓ ${slot.filename}` : '✓ Đã quét AI';
+        chip.textContent = slot.detectedLabel
+            ? `✓ ${slot.detectedLabel}`
+            : (slot.filename ? `✓ ${slot.filename}` : '✓ Đã quét rõ nét');
         chip.classList.add('loaded');
 
         renderA4PreviewAndPrintDom();
@@ -1015,9 +1078,27 @@
         try {
             const items = await decodeFileToCanvases(file, false);
             if (items.length > 0) {
-                loadCanvasIntoSlot(side, items[0].canvas, items[0].name);
-                setStatus(`Đã quét & làm phẳng ${side === 'front' ? 'Mặt trước' : 'Mặt sau'}.`);
-                showToast(`Đã nạp ${side === 'front' ? 'Mặt trước' : 'Mặt sau'}!`);
+                if (items.length >= 2 && isCccdAutoClassifyEnabled()) {
+                    const p1 = prepareAndDewarpDualCard(items[0].canvas);
+                    const p2 = prepareAndDewarpDualCard(items[1].canvas);
+                    const s1 = p1.classify ? p1.classify.score : 0;
+                    const s2 = p2.classify ? p2.classify.score : 0;
+                    if (s1 >= s2) {
+                        commitPreparedCardToSlot('front', p1, items[0].name, p1.classify?.summaryLabel || 'Mặt Trước CCCD');
+                        commitPreparedCardToSlot('back', p2, items[1].name, p2.classify?.summaryLabel || 'Mặt Sau CCCD');
+                    } else {
+                        commitPreparedCardToSlot('front', p2, items[1].name, p2.classify?.summaryLabel || 'Mặt Trước CCCD');
+                        commitPreparedCardToSlot('back', p1, items[0].name, p1.classify?.summaryLabel || 'Mặt Sau CCCD');
+                    }
+                    setStatus('AI đã tự động nhận diện & xếp chuẩn Mặt Trước + Mặt Sau CCCD từ tệp.');
+                    showToast('AI đã tự phân loại Mặt Trước & Mặt Sau CCCD!');
+                } else {
+                    const routed = ingestAndAutoRouteCccdCanvas(items[0].canvas, items[0].name, side);
+                    const sideName = routed.targetSide === 'front' ? 'Mặt Trước' : 'Mặt Sau';
+                    const detail = routed.label || sideName;
+                    setStatus(`Đã nhận diện & làm rõ nét: ${detail}.`);
+                    showToast(routed.targetSide !== side ? `AI tự nhận diện ${detail} → Đã xếp đúng ô!` : `Đã nạp ${detail}!`);
+                }
             }
         } catch (err) {
             console.error(err);
@@ -1033,36 +1114,47 @@
         if (appState.mode !== 'dual') switchAppMode('dual');
 
         try {
-            setStatus('AI đang tự động phân loại Mặt Trước & Mặt Sau...', 'busy');
+            setStatus('AI đang nhận diện Ảnh đại diện / Mã QR (Mặt Trước) & Chip SIM / Dấu mộc (Mặt Sau)...', 'busy');
             if (files.length === 1) {
                 const items = await decodeFileToCanvases(files[0], false);
-                const c = items[0].canvas;
-                const score = VisionAI.scoreFrontVsBackCanvas(c);
-                const targetSide = score >= -10 ? 'front' : 'back';
-                loadCanvasIntoSlot(targetSide, c, items[0].name);
-                showToast(`AI nhận diện: ${targetSide === 'front' ? 'Mặt trước' : 'Mặt sau'}!`);
+                if (items.length >= 2) {
+                    const p1 = prepareAndDewarpDualCard(items[0].canvas);
+                    const p2 = prepareAndDewarpDualCard(items[1].canvas);
+                    if ((p1.classify?.score ?? 0) >= (p2.classify?.score ?? 0)) {
+                        commitPreparedCardToSlot('front', p1, items[0].name, p1.classify?.summaryLabel || 'Mặt Trước CCCD');
+                        commitPreparedCardToSlot('back', p2, items[1].name, p2.classify?.summaryLabel || 'Mặt Sau CCCD');
+                    } else {
+                        commitPreparedCardToSlot('front', p2, items[1].name, p2.classify?.summaryLabel || 'Mặt Trước CCCD');
+                        commitPreparedCardToSlot('back', p1, items[0].name, p1.classify?.summaryLabel || 'Mặt Sau CCCD');
+                    }
+                    showToast('AI đã tự phân loại Mặt Trước & Mặt Sau CCCD!');
+                } else if (items.length === 1) {
+                    const routed = ingestAndAutoRouteCccdCanvas(items[0].canvas, items[0].name, 'front');
+                    showToast(`AI nhận diện: ${routed.label || (routed.targetSide === 'front' ? 'Mặt Trước' : 'Mặt Sau')}!`);
+                }
             } else {
                 const [res1, res2] = await Promise.all([
                     decodeFileToCanvases(files[0], false),
                     decodeFileToCanvases(files[1], false)
                 ]);
-                const c1 = res1[0].canvas, c2 = res2[0].canvas;
-                const s1 = VisionAI.scoreFrontVsBackCanvas(c1);
-                const s2 = VisionAI.scoreFrontVsBackCanvas(c2);
+                const p1 = prepareAndDewarpDualCard(res1[0].canvas);
+                const p2 = prepareAndDewarpDualCard(res2[0].canvas);
+                const s1 = p1.classify ? p1.classify.score : 0;
+                const s2 = p2.classify ? p2.classify.score : 0;
 
                 if (s1 >= s2) {
-                    loadCanvasIntoSlot('front', c1, res1[0].name);
-                    loadCanvasIntoSlot('back', c2, res2[0].name);
+                    commitPreparedCardToSlot('front', p1, res1[0].name, p1.classify?.summaryLabel || 'Mặt Trước CCCD');
+                    commitPreparedCardToSlot('back', p2, res2[0].name, p2.classify?.summaryLabel || 'Mặt Sau CCCD');
                 } else {
-                    loadCanvasIntoSlot('front', c2, res2[0].name);
-                    loadCanvasIntoSlot('back', c1, res1[0].name);
+                    commitPreparedCardToSlot('front', p2, res2[0].name, p2.classify?.summaryLabel || 'Mặt Trước CCCD');
+                    commitPreparedCardToSlot('back', p1, res1[0].name, p1.classify?.summaryLabel || 'Mặt Sau CCCD');
                 }
-                setStatus('AI đã tự phân loại Mặt Trước & Mặt Sau và làm phẳng thành công.');
-                showToast('Đã phân loại & làm phẳng 2 mặt!');
+                setStatus('AI đã tự phân loại Mặt Trước (Ảnh / QR) & Mặt Sau CCCD (Chip SIM / Dấu mộc) thành công.');
+                showToast('AI đã phân loại chuẩn Mặt Trước & Mặt Sau CCCD!');
             }
         } catch (err) {
             console.error(err);
-            setStatus('Lỗi nạp nhanh 2 ảnh: ' + err.message, 'error');
+            setStatus('Lỗi nạp nhanh 2 mặt CCCD: ' + err.message, 'error');
         }
         event.target.value = '';
     }
@@ -1182,7 +1274,10 @@
                 handleQuickBatchUpload({ target: { files, value: '' } });
             } else {
                 const items = await decodeFileToCanvases(files[0], false);
-                if (items.length) loadCanvasIntoSlot(side, items[0].canvas, items[0].name);
+                if (items.length) {
+                    const routed = ingestAndAutoRouteCccdCanvas(items[0].canvas, items[0].name, side);
+                    showToast(`Đã nhận diện: ${routed.label || (routed.targetSide === 'front' ? 'Mặt Trước' : 'Mặt Sau')}!`);
+                }
             }
         });
     }
@@ -1204,15 +1299,15 @@
                     addA4ScannedPage(decoded[0].canvas, 'Trang dan Clipboard', false);
                     renderMultiPagesGrid();
                     syncActiveA4StageUI();
-                    showToast('Đã dán & làm phẳng trang A4 từ Clipboard!');
+                    showToast('Đã dán & làm rõ nét trang A4 từ Clipboard!');
                 } else {
                     let target = appState.activeStage;
                     if (appState[target].rawCanvas) {
                         if (!appState.front.rawCanvas) target = 'front';
                         else if (!appState.back.rawCanvas) target = 'back';
                     }
-                    loadCanvasIntoSlot(target, decoded[0].canvas, 'Anh dan Clipboard');
-                    showToast(`Đã dán vào ${target === 'front' ? 'Mặt trước' : 'Mặt sau'}!`);
+                    const routed = ingestAndAutoRouteCccdCanvas(decoded[0].canvas, 'Anh dan Clipboard', target);
+                    showToast(`Đã dán vào ${routed.label || (routed.targetSide === 'front' ? 'Mặt Trước' : 'Mặt Sau')}!`);
                 }
             } catch (_) {
                 setStatus('Không thể dán ảnh từ Clipboard.', 'error');
@@ -1429,8 +1524,8 @@
                 if (appState.mode !== 'dual') switchAppMode('dual');
                 const decoded = await decodeFileToCanvases(files[0], false);
                 if (decoded.length) {
-                    loadCanvasIntoSlot(side, decoded[0].canvas, 'Anh chup Camera');
-                    showToast(`AI đã quét & làm phẳng ${side === 'front' ? 'Mặt trước' : 'Mặt sau'}!`);
+                    const routed = ingestAndAutoRouteCccdCanvas(decoded[0].canvas, 'Anh chup Camera', side);
+                    showToast(`AI nhận diện & làm rõ nét: ${routed.label || (routed.targetSide === 'front' ? 'Mặt Trước' : 'Mặt Sau')}!`);
                 }
             }
         } catch (err) {
@@ -1897,12 +1992,13 @@
             addA4ScannedPage(c, `Trang A4 Camera ${appState.multiPages.length + 1}`, false);
             renderMultiPagesGrid();
             syncActiveA4StageUI();
-            setStatus('AI đã chụp, bắt 4 điểm góc và làm phẳng trang A4 thành công.');
-            showToast('Đã quét & làm phẳng trang A4!');
+            setStatus('AI đã chụp, bắt 4 điểm góc và làm rõ nét trang A4 thành công.');
+            showToast('Đã quét & làm rõ nét trang A4!');
         } else {
-            loadCanvasIntoSlot(target, c, 'Anh chup Camera');
-            setStatus(`Đã chụp & làm phẳng ${target === 'front' ? 'Mặt trước' : 'Mặt sau'} từ Camera.`);
-            showToast('Đã chụp & làm phẳng giấy tờ!');
+            const routed = ingestAndAutoRouteCccdCanvas(c, 'Anh chup Camera', target);
+            const detail = routed.label || (routed.targetSide === 'front' ? 'Mặt Trước' : 'Mặt Sau');
+            setStatus(`Đã chụp & nhận diện ${detail} từ Camera.`);
+            showToast(`AI nhận diện & làm rõ nét: ${detail}!`);
         }
     }
 
@@ -4099,26 +4195,125 @@
     }
 
     /* =========================================================================
-       11D. APP INFO (VERSION & COPYRIGHT) + IN-APP GITHUB AUTO-UPDATER CONTROLLER
+       11D. APP INFO (VERSION & COPYRIGHT) + IN-APP ONLINE AUTO-UPDATER CONTROLLER
        ========================================================================= */
 
     const _localDefaultReleaseDate = '2026-12-20';
-    const _localDefaultChangelog = [
-        'Nâng cấp giao diện Camera Quét AI lên Full màn hình tràn viền 100% (tích hợp khung dẫn hướng 4 góc A4, nút chuyển Full màn / Toàn khung cảm biến và thanh điều khiển nổi không che khuất nút Flash).',
-        'Tối ưu thuật toán AI nhận diện 4 góc tài liệu (kiểm định vector pháp tuyến cạnh thẳng, độ tương phản trong/ngoài mép giấy, độ phẳng nền giấy và lọc mượt chống rung tay EMA, triệt tiêu bắt nhầm nền sàn/vật thể nhiễu).',
-        'Chuẩn hóa tên hiển thị ứng dụng bên ngoài thuần túy là ScanRinPro (không gắn hậu tố v...), đồng thời tập trung đầy đủ số Phiên bản, Bản quyền và Tự cập nhật GitHub vào mục Thông tin phần mềm bên trong ứng dụng.'
+    const _localVersionHistory = [
+        {
+            version: '4.2.0',
+            releasedAt: '2026-12-20',
+            items: [
+                'Tối ưu chất lượng quét rõ nét tự nhiên (làm sáng nhẹ chống chói lóa, giữ nét chữ đậm sắc sảo).',
+                'AI tự nhận diện Mặt Trước (Ảnh đại diện / Mã QR) & Mặt Sau CCCD (Chip SIM / Dấu mộc đỏ hoặc đen).',
+                'Thiết kế mới logo Liquid Glass bo góc đồng bộ, làm rõ nhãn Quét & Ghép A4 / Ghép 2 Mặt & CCCD và rút gọn lịch sử phiên bản.'
+            ]
+        },
+        {
+            version: '4.1.0',
+            releasedAt: '2026-12-20',
+            items: [
+                'Mở rộng giao diện Camera Quét AI lên Full màn hình 100% kèm khung dẫn hướng 4 góc trực quan.',
+                'Nâng cấp thuật toán bắt 4 góc tài liệu chống bắt nhầm nền sàn và lọc mượt chống rung tay.',
+                'Chuẩn hóa tên ứng dụng hiển thị thuần túy ScanRinPro và gom Bản quyền vào mục Thông tin phần mềm.'
+            ]
+        },
+        {
+            version: '4.0.0',
+            releasedAt: '2026-12-20',
+            items: [
+                'Phát hành gói cài đặt ứng dụng độc lập cho Android (.APK) và iPhone/iPad (iOS) chạy Offline 100%.',
+                'Bổ sung chế độ chụp quét hàng loạt nhiều trang (Batch Scan), bật đèn Flash và cập nhật phần mềm trực tiếp trong ứng dụng.'
+            ]
+        },
+        {
+            version: '3.0.0',
+            releasedAt: '2026-12-19',
+            items: [
+                'Bổ sung bộ làm sạch ảnh AI OmniFix 6 lớp (xóa bóng, vết nhăn, mảng sáng, che ngón tay) và cọ tẩy vết bẩn.',
+                'Tích hợp OCR nhận diện chữ 41 ngôn ngữ, dịch văn bản trên ảnh, ký số điện tử, khóa mật khẩu PDF và đồng bộ ĐT - PC.'
+            ]
+        },
+        {
+            version: '2.0.0',
+            releasedAt: '2026-12-19',
+            items: [
+                'Triển khai nền tảng Web công khai đa thiết bị với giao diện tùy biến thông minh riêng cho Máy tính và Điện thoại.',
+                'Nâng cấp xuất tệp PDF đặt tên khoảng trắng sạch sẽ (tự động loại bỏ hoàn toàn dấu gạch dưới).'
+            ]
+        },
+        {
+            version: '1.0.0',
+            releasedAt: '2026-12-18',
+            items: [
+                'Phiên bản khởi đầu: Quét & ghép tài liệu A4, ghép giấy tờ 2 mặt chuẩn kích thước milimet 1:1 với giao diện Liquid Glass.'
+            ]
+        }
     ];
+    const _localDefaultChangelog = _localVersionHistory[0].items;
     let _githubBannerDismissed = false;
 
-    function renderUpdateChangelogItems(items, releaseDate) {
+    function buildEffectiveVersionHistory(res) {
+        const remoteHist = Array.isArray(res?.remote?.history) && res.remote.history.length
+            ? res.remote.history
+            : null;
+        const baseMap = new Map();
+        for (const entry of _localVersionHistory) {
+            baseMap.set(entry.version, entry);
+        }
+        if (remoteHist) {
+            for (const entry of remoteHist) {
+                if (entry && entry.version && Array.isArray(entry.items) && entry.items.length) {
+                    baseMap.set(String(entry.version), {
+                        version: String(entry.version),
+                        releasedAt: String(entry.releasedAt || _localDefaultReleaseDate),
+                        items: entry.items.map(s => String(s || '').replace(/\b(từ|trên)\s+GitHub\b/gi, 'trực tuyến').replace(/\bGitHub\b/gi, 'hệ thống').trim())
+                    });
+                }
+            }
+        }
+        if (res?.hasUpdate && res?.remote?.version && !baseMap.has(res.remote.version)) {
+            const extraItems = Array.isArray(res.remote.changelog) && res.remote.changelog.length
+                ? res.remote.changelog
+                : ['Bản cập nhật nâng cấp hiệu năng và tính năng mới.'];
+            baseMap.set(res.remote.version, {
+                version: res.remote.version,
+                releasedAt: res.remote.releasedAt || _localDefaultReleaseDate,
+                items: extraItems.map(s => String(s || '').replace(/\b(từ|trên)\s+GitHub\b/gi, 'trực tuyến').replace(/\bGitHub\b/gi, 'hệ thống').trim())
+            });
+        }
+        const merged = Array.from(baseMap.values());
+        merged.sort((a, b) => (window.AutoUpdater ? AutoUpdater.compareSemver(b.version, a.version) : b.version.localeCompare(a.version)));
+        return merged;
+    }
+
+    function renderUpdateChangelogItems(historyOrItems, releaseDate) {
         const listEl = document.getElementById('updChangelogList');
         const dateEl = document.getElementById('updReleaseDateText');
         const aboutVer = document.getElementById('aboutVersionBadge');
         if (aboutVer) aboutVer.textContent = `Phiên bản ${APP_VERSION}`;
         if (dateEl) dateEl.textContent = releaseDate || _localDefaultReleaseDate;
         if (!listEl) return;
-        const safeList = Array.isArray(items) && items.length ? items : _localDefaultChangelog;
-        listEl.innerHTML = safeList.map((line) => `<li>${escapeHtml(String(line || ''))}</li>`).join('');
+
+        const history = (Array.isArray(historyOrItems) && historyOrItems.length && typeof historyOrItems[0] === 'object')
+            ? historyOrItems
+            : _localVersionHistory;
+
+        listEl.innerHTML = history.map((entry) => {
+            const isCur = entry.version === APP_VERSION;
+            const badgeTxt = isCur ? `Phiên bản ${entry.version} (Hiện tại)` : `Phiên bản ${entry.version}`;
+            const bullets = (entry.items || [])
+                .map((line) => `<li>${escapeHtml(String(line || ''))}</li>`)
+                .join('');
+            return `
+                <div class="ver-history-card${isCur ? ' is-current' : ''}">
+                    <div class="ver-history-head">
+                        <span class="ver-history-tag">${escapeHtml(badgeTxt)}</span>
+                        <span class="ver-history-date">${escapeHtml(String(entry.releasedAt || ''))}</span>
+                    </div>
+                    <ul class="changelog-clean-list">${bullets}</ul>
+                </div>`;
+        }).join('');
     }
 
     function applyUpdateCheckResultToUI(res) {
@@ -4135,7 +4330,10 @@
         const btnApk = document.getElementById('btnUpdateApkPackage');
 
         const hasUpd = Boolean(res && res.ok && res.hasUpdate);
-        const latestVer = (res && res.latestVersion) ? res.latestVersion : APP_VERSION;
+        const rawLatest = (res && res.latestVersion) ? res.latestVersion : APP_VERSION;
+        const latestVer = (window.AutoUpdater && AutoUpdater.compareSemver(rawLatest, APP_VERSION) < 0)
+            ? APP_VERSION
+            : rawLatest;
 
         if (aboutVer) aboutVer.textContent = `Phiên bản ${APP_VERSION}`;
         if (curEl) curEl.textContent = APP_VERSION;
@@ -4153,24 +4351,21 @@
 
         if (msgEl) {
             if (!res || !res.ok) {
-                msgEl.textContent = res?.error || 'Thiết bị đang ngoại tuyến. Mọi tính năng quét, làm sạch OmniFix và xuất PDF vẫn hoạt động Offline 100%.';
+                msgEl.textContent = res?.error || 'Thiết bị đang ngoại tuyến. Mọi tính năng quét, ghép PDF và nhận diện CCCD vẫn hoạt động Offline 100%.';
                 msgEl.style.borderColor = 'var(--lg-border-outer)';
             } else if (hasUpd) {
-                msgEl.textContent = `🎉 Đã phát hiện bản cập nhật mới ScanRinPro (${latestVer}) trên GitHub! Bấm nút bên dưới để nâng cấp trực tiếp trong 2 giây (giữ nguyên 100% tài liệu trong Kho hồ sơ).`;
+                msgEl.textContent = `🎉 Đã có bản cập nhật mới ScanRinPro (${latestVer})! Bấm nút bên dưới để nâng cấp trực tiếp trong 2 giây (giữ nguyên 100% tài liệu trong Kho hồ sơ).`;
                 msgEl.style.borderColor = 'rgba(16, 185, 129, 0.55)';
             } else {
-                msgEl.textContent = `✓ Phần mềm ScanRinPro (Phiên bản ${APP_VERSION}) đang ở bản mới nhất từ kho lưu trữ GitHub chính thức.`;
+                msgEl.textContent = `✓ Phần mềm ScanRinPro (Phiên bản ${APP_VERSION}) đang ở phiên bản mới nhất.`;
                 msgEl.style.borderColor = 'var(--lg-border-outer)';
             }
         }
 
-        const useRemoteNotes = Boolean(
-            res?.remote?.changelog?.length &&
-            (hasUpd || (window.AutoUpdater && AutoUpdater.compareSemver(res.remote.version, APP_VERSION) >= 0))
-        );
+        const effectiveHistory = buildEffectiveVersionHistory(res);
         renderUpdateChangelogItems(
-            useRemoteNotes ? res.remote.changelog : _localDefaultChangelog,
-            useRemoteNotes ? res.remote.releasedAt : _localDefaultReleaseDate
+            effectiveHistory,
+            hasUpd && res?.remote?.releasedAt ? res.remote.releasedAt : _localDefaultReleaseDate
         );
 
         hdrDot?.classList.toggle('hidden', !hasUpd);
@@ -4179,7 +4374,7 @@
         if (bannerEl) {
             if (hasUpd && !_githubBannerDismissed) {
                 if (bannerTitle) {
-                    bannerTitle.textContent = `Đã có bản cập nhật mới (${latestVer}) trên GitHub!`;
+                    bannerTitle.textContent = `Đã có bản cập nhật phần mềm mới (${latestVer})!`;
                 }
                 bannerEl.classList.remove('hidden');
             } else {
@@ -4212,7 +4407,7 @@
             if (aboutVer) aboutVer.textContent = `Phiên bản ${APP_VERSION}`;
             if (curEl) curEl.textContent = APP_VERSION;
             if (latEl) latEl.textContent = APP_VERSION;
-            renderUpdateChangelogItems(_localDefaultChangelog, _localDefaultReleaseDate);
+            renderUpdateChangelogItems(_localVersionHistory, _localDefaultReleaseDate);
         }
         document.getElementById('updateAppModal')?.classList.remove('hidden');
 
@@ -4236,7 +4431,7 @@
         const btnLbl = document.getElementById('btnManualCheckUpdateLabel');
         if (isManual && btnCheck) {
             btnCheck.disabled = true;
-            if (btnLbl) btnLbl.textContent = 'Đang kiểm tra GitHub...';
+            if (btnLbl) btnLbl.textContent = 'Đang kiểm tra cập nhật...';
         }
         try {
             const res = await AutoUpdater.checkForGithubUpdate(APP_VERSION, {
@@ -4245,9 +4440,9 @@
             applyUpdateCheckResultToUI(res);
             if (isManual) {
                 if (!res || !res.ok) {
-                    showToast(res?.error || 'Không kết nối được GitHub lúc này.');
+                    showToast(res?.error || 'Không kết nối được máy chủ cập nhật lúc này.');
                 } else if (res.hasUpdate) {
-                    showToast(`🎉 Đã tìm thấy phiên bản mới ${res.latestVersion} trên GitHub!`);
+                    showToast(`🎉 Đã tìm thấy phiên bản phần mềm mới (${res.latestVersion})!`);
                 } else {
                     showToast(`✓ Bạn đang dùng phiên bản mới nhất (${APP_VERSION})!`);
                 }
@@ -4256,12 +4451,12 @@
         } finally {
             if (isManual && btnCheck) {
                 btnCheck.disabled = false;
-                if (btnLbl) btnLbl.textContent = 'Kiểm Tra Bản Mới Trên GitHub';
+                if (btnLbl) btnLbl.textContent = 'Kiểm Tra Cập Nhật Phần Mềm';
             }
         }
     }
 
-    async function simulateGithubUpdatePreview(mockVer = '4.2.0') {
+    async function simulateGithubUpdatePreview(mockVer = '4.3.0') {
         if (!window.AutoUpdater) return null;
         _githubBannerDismissed = false;
         const res = await AutoUpdater.checkForGithubUpdate(APP_VERSION, {
@@ -4269,8 +4464,8 @@
                 version: mockVer,
                 releasedAt: '2026-12-21',
                 changelog: [
-                    'Nâng cấp tốc độ nhận diện 4 góc trang giấy A4 AI và làm sạch nền OmniFix thế hệ mới.',
-                    'Đồng bộ trực tiếp bản phát hành mới từ GitHub ngay trong ứng dụng chỉ với 1 chạm (giữ nguyên 100% Kho hồ sơ).'
+                    'Tối ưu chất lượng quét tài liệu A4 và nhận diện CCCD 2 mặt thế hệ mới.',
+                    'Đồng bộ trực tiếp bản cập nhật phần mềm mới ngay trong ứng dụng chỉ với 1 chạm (giữ nguyên 100% Kho hồ sơ).'
                 ]
             }
         });
@@ -4281,8 +4476,8 @@
     async function executeInAppUpdateNow() {
         if (window.MobileNative) MobileNative.triggerHapticFeedback('medium');
         const target = window.AutoUpdater ? AutoUpdater.getLastUpdateCheck()?.remote : null;
-        setStatus('Đang tải bản cập nhật mới từ GitHub & làm mới ứng dụng (giữ nguyên dữ liệu Kho hồ sơ)...');
-        showToast('⚡ Đang cập nhật phần mềm lên phiên bản mới nhất từ GitHub...');
+        setStatus('Đang tải bản cập nhật phần mềm mới & làm mới ứng dụng (giữ nguyên dữ liệu Kho hồ sơ)...');
+        showToast('⚡ Đang cập nhật phần mềm lên phiên bản mới nhất...');
         if (window.AutoUpdater) {
             await AutoUpdater.applyInAppWebOrOtaUpdate(target);
         }
@@ -4294,7 +4489,7 @@
         if (window.AutoUpdater) {
             AutoUpdater.triggerApkInPlaceUpgrade(target);
         }
-        setStatus('Đang tải gói cài đặt ScanRinPro.apk mới nhất từ GitHub để cài đè giữ nguyên dữ liệu...');
+        setStatus('Đang tải gói cài đặt ScanRinPro.apk mới nhất để cài đè giữ nguyên dữ liệu...');
         showToast('Đang tải ScanRinPro.apk bản mới — Mở tệp vừa tải để cài đè nâng cấp!');
     }
 
