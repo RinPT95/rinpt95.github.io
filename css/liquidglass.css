@@ -158,7 +158,14 @@ html[data-theme="dark"] {
 }
 
 html, body {
+    width: 100%;
+    max-width: 100%;
     min-height: 100%;
+    overflow-x: hidden;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     background-color: var(--bg-base);
     color: var(--text-primary);
@@ -172,8 +179,8 @@ body {
     display: flex;
     flex-direction: column;
     min-height: 100dvh;
-    overflow-x: hidden;
     position: relative;
+    touch-action: pan-y pinch-zoom;
 }
 
 /* Soft organic refraction light blooms (no grid lines, no visual clutter) */
@@ -691,7 +698,7 @@ body::before {
     display: flex;
     align-items: center;
     gap: 14px;
-    min-width: 220px;
+    min-width: min(220px, 100%);
     flex: 1;
 }
 
@@ -889,7 +896,11 @@ body::before {
    ============================================================================ */
 .image-stage {
     position: relative;
-    height: 224px;
+    width: 100%;
+    min-height: 186px;
+    max-height: 276px;
+    aspect-ratio: var(--dual-card-aspect, 85.6 / 53.98);
+    padding: 8px;
     border-radius: var(--r-md);
     border: 1.5px dashed rgba(100, 116, 139, 0.36);
     background: var(--lg-fill-well);
@@ -912,10 +923,13 @@ body::before {
 
 .stage-canvas {
     display: none;
-    max-width: 96%;
-    max-height: 94%;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
     object-fit: contain;
-    border-radius: 6px;
+    border-radius: 7px;
+    background: #ffffff;
     box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
 }
 
@@ -1012,6 +1026,7 @@ body::before {
     flex-direction: column;
     align-items: center;
     gap: 11px;
+    max-width: 100%;
 }
 
 .a4-paper-preview {
@@ -1024,13 +1039,15 @@ body::before {
 }
 
 .a4-paper-preview.portrait {
-    width: 224px;
-    height: 317px;
+    width: min(224px, 74vw);
+    aspect-ratio: 210 / 297;
+    height: auto;
 }
 
 .a4-paper-preview.landscape {
-    width: 317px;
-    height: 224px;
+    width: min(317px, 100%);
+    aspect-ratio: 297 / 210;
+    height: auto;
 }
 
 .a4-card-slot {
@@ -1039,12 +1056,13 @@ body::before {
     display: flex;
     align-items: center;
     justify-content: center;
+    background: #ffffff;
 }
 
 .a4-card-slot img {
     width: 100%;
     height: 100%;
-    object-fit: fill;
+    object-fit: contain;
     display: block;
 }
 
@@ -1330,7 +1348,8 @@ body::before {
     position: fixed;
     inset: 0;
     z-index: 165;
-    width: 100vw;
+    width: 100%;
+    max-width: 100dvw;
     height: 100dvh;
     background: #030712;
     display: flex;
@@ -3392,8 +3411,9 @@ html[data-layout="mobile"] .sr-page-big-title {
 }
 
 html[data-layout="mobile"] .docs-hub-shell,
-html[data-layout="mobile"] .actions-hub-shell {
-    padding-bottom: 92px;
+html[data-layout="mobile"] .actions-hub-shell,
+html[data-layout="mobile"] #viewStudioWorkspace {
+    padding-bottom: calc(96px + var(--safe-bottom));
 }
 
 html[data-layout="mobile"] .sr-scanner-showcase-card {
@@ -3409,6 +3429,307 @@ html[data-layout="mobile"] .sr-pocket-illustration img {
     width: 112px !important;
     height: 112px !important;
     border-radius: 26px !important;
+}
+
+/* ============================================================================
+   10F. v5.1 IMMEDIATE POST-SCAN ACTION BAR, TRUE-ASPECT CCCD PREVIEW &
+        PER-PHONE ZERO-OVERFLOW AUTO-ADAPTATION ENGINE (320px -> 1440px)
+   ============================================================================ */
+
+/* Global Flex/Grid Track Containment: guarantees 0px horizontal drift on every phone */
+.app-header,
+.header-glass-bar,
+.workspace,
+.docs-hub-shell,
+.actions-hub-shell,
+#viewStudioWorkspace,
+#viewA4Mode,
+#viewDualMode,
+.studio-grid-a4,
+.studio-grid-dual,
+.studio-grid-a4 > *,
+.studio-grid-dual > *,
+.col-stack,
+.panel-card,
+.panel-body,
+.active-a4-stage-wrap,
+.modal-dialog,
+.modal-body {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.sr-docs-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+
+.mp-pages-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr));
+}
+
+.omni-pills-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+}
+
+.vault-docs-list {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+}
+
+.clean-filename-hint {
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.clean-filename-hint strong {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+/* Eliminate iOS Safari & WebClip 125% Auto-Zoom Horizontal Shift when tapping inputs/selects */
+html[data-layout="mobile"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-layout="mobile"] select,
+html[data-layout="mobile"] textarea {
+    font-size: 16px !important;
+    max-width: 100%;
+    min-width: 0;
+}
+
+html[data-layout="mobile"] .field-row {
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+html[data-layout="mobile"] .field-row .input-select,
+html[data-layout="mobile"] .field-row .input-text {
+    max-width: 100% !important;
+    min-width: 0 !important;
+}
+
+/* Immediate Post-Scan Action Card (Save PDF • Share • Print • Save Image • Vault) */
+.post-scan-action-card {
+    padding: 12px 13px;
+    border-radius: 18px;
+    background: linear-gradient(145deg, rgba(13, 91, 225, 0.16), rgba(16, 185, 129, 0.12));
+    border: 1.2px solid rgba(56, 189, 248, 0.38);
+    box-shadow:
+        inset 0 1px 0.8px var(--lg-rim-tl),
+        0 10px 26px -10px rgba(8, 17, 33, 0.34);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.dual-post-scan-card {
+    margin-bottom: 12px;
+}
+
+.post-scan-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.post-scan-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 12.4px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.post-scan-status span,
+.post-scan-status strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.post-scan-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
+    flex-shrink: 0;
+}
+
+.post-scan-primary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+}
+
+.post-scan-cta {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    padding: 11px 8px;
+    border-radius: 13px;
+    font-size: 13px;
+    font-weight: 800;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.post-scan-cta svg {
+    flex-shrink: 0;
+}
+
+.post-scan-cta.btn-cyan {
+    background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+    color: #ffffff;
+    border-color: rgba(186, 230, 253, 0.45);
+    box-shadow:
+        inset 0 1px 0.8px rgba(255, 255, 255, 0.35),
+        0 8px 18px -6px rgba(2, 132, 199, 0.45);
+}
+
+.post-scan-secondary-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+.post-scan-secondary-row .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-width: 0;
+}
+
+/* Side-by-Side True Physical Aspect Ratio CCCD / ID Card Preview (85.6 x 53.98 mm, 0% distortion) */
+.dual-true-aspect-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+}
+
+.dual-mini-card-slot {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.dual-mini-card-label {
+    font-size: 11.5px;
+    font-weight: 800;
+    color: var(--text-secondary);
+}
+
+.dual-mini-card-frame {
+    width: 100%;
+    aspect-ratio: var(--dual-card-aspect, 85.6 / 53.98);
+    border-radius: 10px;
+    background: var(--lg-fill-well);
+    border: 1.2px dashed rgba(148, 163, 184, 0.42);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 4px;
+    cursor: pointer;
+    position: relative;
+}
+
+.dual-mini-card-frame.has-card {
+    background: #ffffff;
+    border: 1px solid rgba(52, 211, 153, 0.55);
+    box-shadow: 0 6px 16px -6px rgba(8, 17, 33, 0.28);
+}
+
+.dual-mini-card-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    border-radius: 6px;
+}
+
+.dual-mini-add-btn {
+    border: none;
+    background: transparent;
+    color: var(--accent-blue);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 800;
+    padding: 6px 8px;
+    text-align: center;
+    cursor: pointer;
+    line-height: 1.3;
+}
+
+/* Per-Phone Adaptive Screen Tiers (Compact <=360px, Standard 361-405px, Large 406-480px) */
+html[data-screen-tier="compact"] .app-header {
+    padding: calc(4px + var(--safe-top)) 7px 5px;
+}
+
+html[data-screen-tier="compact"] .workspace {
+    padding: 4px 7px 18px;
+}
+
+html[data-screen-tier="compact"] .header-glass-bar {
+    padding: 7px 9px;
+    gap: 7px;
+}
+
+html[data-screen-tier="compact"] .brand-logo-orb,
+html[data-screen-tier="compact"] .brand-logo-img {
+    width: 34px;
+    height: 34px;
+}
+
+html[data-screen-tier="compact"] .brand-titles h1 {
+    font-size: 14px;
+}
+
+html[data-screen-tier="compact"] .sr-pillar-btn {
+    font-size: 10.6px;
+    padding: 6px 2px;
+    gap: 3px;
+}
+
+html[data-screen-tier="compact"] .sr-cta-btn {
+    padding: 12px 12px;
+    font-size: 13.5px;
+}
+
+html[data-screen-tier="compact"] .panel-header,
+html[data-screen-tier="compact"] .panel-body {
+    padding: 10px 11px;
+}
+
+html[data-screen-tier="compact"] .post-scan-cta {
+    padding: 10px 5px;
+    font-size: 11.8px;
+    gap: 4px;
+}
+
+html[data-screen-tier="compact"] .post-scan-cta svg {
+    width: 14px;
+    height: 14px;
+}
+
+html[data-screen-tier="compact"] .floating-capsule-dock {
+    width: calc(100% - 20px);
+    height: 58px;
+}
+
+html[data-screen-tier="compact"] .capsule-center-orb {
+    width: 58px;
+    height: 58px;
+}
+
+@media (max-width: 350px) {
+    .dual-true-aspect-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 /* ============================================================================
@@ -3460,11 +3781,12 @@ html[data-layout="mobile"] .sr-pocket-illustration img {
         position: absolute !important;
         overflow: hidden !important;
         box-sizing: border-box !important;
+        background: #ffffff !important;
     }
     .print-card-box img {
         width: 100% !important;
         height: 100% !important;
-        object-fit: fill !important;
+        object-fit: contain !important;
         display: block !important;
     }
 }

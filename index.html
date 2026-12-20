@@ -2,7 +2,7 @@
 <html lang="vi" data-theme="dark" data-layout="desktop">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="description" content="ScannerRin — Ứng dụng iOS &amp; Android Quét tài liệu A4 AI, Làm sạch OmniFix, OCR 41 ngôn ngữ, Tô sáng, Làm mờ bảo mật, Ẩn chi tiết, Ký số, Khóa Ứng dụng và Xuất PDF/Word/Excel Offline.">
     <meta name="theme-color" content="#0b1220">
     <meta name="mobile-web-app-capable" content="yes">
@@ -623,6 +623,47 @@
                                 </div>
                             </div>
 
+                            <!-- v5.1 Immediate Post-Scan Action Bar (Always visible right after scanning A4 / Batch / Edit) -->
+                            <div id="a4PostScanActionBar" class="post-scan-action-card" aria-label="Thao tác lưu, chia sẻ và in tài liệu vừa quét">
+                                <div class="post-scan-head">
+                                    <div class="post-scan-status">
+                                        <span class="post-scan-dot"></span>
+                                        <span id="a4QuickFileHint">Chuẩn khổ A4 (210 × 297 mm) • Rõ nét tự nhiên</span>
+                                    </div>
+                                    <button type="button" id="btnMobileOpenPdfOptions" class="btn btn-sm mobile-scan-only" onclick="toggleMobileInspectorSheet(true)">
+                                        <svg width="13" height="13"><use href="#ico-sliders"/></svg>
+                                        <span>Tùy chọn PDF</span>
+                                    </button>
+                                </div>
+                                <div class="post-scan-primary-grid">
+                                    <button type="button" id="btnQuickSaveA4Pdf" class="btn btn-emerald post-scan-cta" onclick="exportMultiModePDF()">
+                                        <svg width="16" height="16"><use href="#ico-pdf"/></svg>
+                                        <span>Lưu PDF</span>
+                                    </button>
+                                    <button type="button" id="btnQuickShareA4Pdf" class="btn btn-primary post-scan-cta" onclick="shareMultiModePDF()">
+                                        <svg width="16" height="16"><use href="#ico-share"/></svg>
+                                        <span>Chia sẻ</span>
+                                    </button>
+                                    <button type="button" id="btnQuickPrintA4" class="btn btn-cyan post-scan-cta" onclick="printMultiModeA4()">
+                                        <svg width="16" height="16"><use href="#ico-print"/></svg>
+                                        <span>In A4</span>
+                                    </button>
+                                </div>
+                                <div class="post-scan-secondary-row">
+                                    <button type="button" id="btnQuickSaveA4Jpg" class="btn btn-sm" onclick="exportCurrentToImages('jpeg')">
+                                        🖼️ Lưu Ảnh JPG
+                                    </button>
+                                    <button type="button" id="btnQuickSaveA4Vault" class="btn btn-sm" onclick="saveCurrentProjectToVaultQuick()">
+                                        <svg width="13" height="13"><use href="#ico-cloud-sync"/></svg>
+                                        <span>Lưu Kho</span>
+                                    </button>
+                                    <button type="button" id="btnQuickScanMoreA4" class="btn btn-sm btn-teal mobile-scan-only" onclick="triggerSmartCamera('a4')">
+                                        <svg width="13" height="13"><use href="#ico-camera-ai"/></svg>
+                                        <span>+ Quét thêm trang</span>
+                                    </button>
+                                </div>
+                            </div>
+
                             <!-- Per-Page Geometry, Filter & Fine Alignment Controls -->
                             <div class="toolbar-row">
                                 <div class="control-group">
@@ -839,6 +880,67 @@
              MODE 2: GHÉP 2 MẶT & CCCD CHUẨN MILIMET 1:1 TRÊN A4
              =================================================================== -->
         <section id="viewDualMode" class="hidden">
+
+            <!-- v5.1 Immediate CCCD / ID Card / Passport True-Aspect Preview & Save / Share / Print Bar -->
+            <div id="dualPostScanActionBar" class="post-scan-action-card dual-post-scan-card hidden" aria-label="Kết quả quét CCCD và thao tác lưu, chia sẻ, in">
+                <div class="post-scan-head">
+                    <div class="post-scan-status">
+                        <span class="post-scan-dot"></span>
+                        <strong id="dualQuickTitleText">Kết quả quét CCCD / Giấy tờ chuẩn tỷ lệ thực</strong>
+                    </div>
+                    <span id="dualQuickRatioBadge" class="status-chip loaded">85.6 × 53.98 mm (1:1 trên A4)</span>
+                </div>
+
+                <!-- Side-by-side True Physical Aspect Ratio Preview (0% distortion, matches real card 100%) -->
+                <div class="dual-true-aspect-grid">
+                    <div class="dual-mini-card-slot" id="dualQuickSlotFront">
+                        <div class="dual-mini-card-label">1. Mặt Trước</div>
+                        <div class="dual-mini-card-frame" onclick="focusDualSideForEdit('front')">
+                            <img id="dualQuickThumbFront" class="hidden" src="" alt="Mặt trước CCCD đúng tỷ lệ">
+                            <button type="button" id="btnDualQuickAddFront" class="dual-mini-add-btn" onclick="event.stopPropagation(); triggerDualQuickAddSide('front')">
+                                + Quét / Nạp Mặt Trước
+                            </button>
+                        </div>
+                    </div>
+                    <div class="dual-mini-card-slot" id="dualQuickSlotBack">
+                        <div class="dual-mini-card-label">2. Mặt Sau</div>
+                        <div class="dual-mini-card-frame" onclick="focusDualSideForEdit('back')">
+                            <img id="dualQuickThumbBack" class="hidden" src="" alt="Mặt sau CCCD đúng tỷ lệ">
+                            <button type="button" id="btnDualQuickAddBack" class="dual-mini-add-btn" onclick="event.stopPropagation(); triggerDualQuickAddSide('back')">
+                                + Quét / Nạp Mặt Sau
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="post-scan-primary-grid">
+                    <button type="button" id="btnQuickSaveDualPdf" class="btn btn-emerald post-scan-cta" onclick="exportDualModePDF()">
+                        <svg width="16" height="16"><use href="#ico-pdf"/></svg>
+                        <span>Lưu PDF (1:1)</span>
+                    </button>
+                    <button type="button" id="btnQuickShareDualPdf" class="btn btn-primary post-scan-cta" onclick="shareDualModePDF()">
+                        <svg width="16" height="16"><use href="#ico-share"/></svg>
+                        <span>Chia sẻ</span>
+                    </button>
+                    <button type="button" id="btnQuickPrintDual" class="btn btn-cyan post-scan-cta" onclick="printDualModeA4()">
+                        <svg width="16" height="16"><use href="#ico-print"/></svg>
+                        <span>In 1:1</span>
+                    </button>
+                </div>
+
+                <div class="post-scan-secondary-row">
+                    <button type="button" id="btnQuickSaveDualJpg" class="btn btn-sm" onclick="exportDualComposedImage()">
+                        🖼️ Lưu Ảnh CCCD (.jpg)
+                    </button>
+                    <button type="button" id="btnQuickShareDualJpg" class="btn btn-sm" onclick="shareDualComposedImage()">
+                        📲 Chia sẻ Ảnh
+                    </button>
+                    <button type="button" id="btnQuickSaveDualVault" class="btn btn-sm" onclick="saveCurrentProjectToVaultQuick()">
+                        <svg width="13" height="13"><use href="#ico-cloud-sync"/></svg>
+                        <span>Lưu Kho</span>
+                    </button>
+                </div>
+            </div>
 
             <div class="mobile-dual-subtabs">
                 <div class="lg-segmented">
@@ -1741,9 +1843,13 @@
                         </div>
                         <textarea id="ocrResultText" class="ocr-textarea" placeholder="Bấm 'Nhận Diện Trang Này' để AI đọc toàn bộ chữ trên trang tài liệu..."></textarea>
                         <div class="toolbar-row">
-                            <button class="btn btn-sm" onclick="copyOcrText()">📋 Sao chép chữ</button>
-                            <button class="btn btn-sm" onclick="exportCurrentToWord()">📄 Xuất Word (.doc)</button>
-                            <button class="btn btn-sm" onclick="exportCurrentToExcel()">📊 Xuất bảng Excel (.xls)</button>
+                            <button type="button" class="btn btn-sm btn-emerald" onclick="exportCurrentOcrOrPagePdf()">💾 Lưu PDF</button>
+                            <button type="button" class="btn btn-sm btn-primary" onclick="shareOcrTextOrPdf()">📤 Chia sẻ</button>
+                            <button type="button" class="btn btn-sm btn-cyan" onclick="printFromOcrModal()">🖨️ In A4</button>
+                            <button type="button" class="btn btn-sm" onclick="copyOcrText()">📋 Sao chép chữ</button>
+                            <button type="button" class="btn btn-sm" onclick="exportCurrentToTxt()">📝 Lưu TXT</button>
+                            <button type="button" class="btn btn-sm" onclick="exportCurrentToWord()">📄 Xuất Word (.doc)</button>
+                            <button type="button" class="btn btn-sm" onclick="exportCurrentToExcel()">📊 Xuất Excel (.xls)</button>
                         </div>
                     </div>
 
@@ -2085,7 +2191,7 @@
                                 Quét &amp; Ghép Tài Liệu A4 Rõ Nét, Ghép 2 Mặt CCCD &amp; Hộ Chiếu, Biên Tập Toàn Năng, OCR 41 Ngôn Ngữ &amp; PDF Offline
                             </div>
                         </div>
-                        <span id="aboutVersionBadge" class="status-chip loaded" style="font-size:12.5px; font-weight:800;">Phiên bản 5.0.0</span>
+                        <span id="aboutVersionBadge" class="status-chip loaded" style="font-size:12.5px; font-weight:800;">Phiên bản 5.1.0</span>
                     </div>
                     <div class="app-about-copyright" id="aboutCopyrightText">
                         <strong>Bản quyền:</strong> Copyright © Tiến Phạm — Ban QLDA ĐTXD công trình Nông Nghiệp — Thành Phố Đồng Nai.
@@ -2095,12 +2201,12 @@
                 <div class="update-version-strip">
                     <div class="update-ver-box">
                         <span class="update-ver-label">Phiên bản hiện tại</span>
-                        <strong id="updCurrentVerText" class="update-ver-num">5.0.0</strong>
+                        <strong id="updCurrentVerText" class="update-ver-num">5.1.0</strong>
                     </div>
                     <div style="font-size:18px; font-weight:800; color:var(--text-muted);">→</div>
                     <div class="update-ver-box">
                         <span class="update-ver-label">Phiên bản mới nhất</span>
-                        <strong id="updLatestVerText" class="update-ver-num" style="color:var(--accent-emerald);">5.0.0</strong>
+                        <strong id="updLatestVerText" class="update-ver-num" style="color:var(--accent-emerald);">5.1.0</strong>
                     </div>
                     <span id="updStatusBadge" class="status-chip loaded ml-auto">Đang là bản mới nhất</span>
                 </div>

@@ -1095,9 +1095,17 @@
         let bestQuadSmall = null;
         let bestConf = 0;
 
+        const isCardHint = (
+            options.modeHint === 'card' ||
+            options.modeHint === 'id_card' ||
+            options.modeHint === 'passport'
+        );
+        const minAreaFrac = isCardHint ? 0.024 : 0.065;
+        const maxAreaFrac = isCardHint ? 0.968 : 0.945;
+
         const tryMaskCandidate = (mask) => {
             const comp = extractMainDocumentComponent(mask, sw, sh);
-            if (!comp || comp.area < N * 0.065 || comp.area > N * 0.945 || comp.boundary.length < 24) return;
+            if (!comp || comp.area < N * minAreaFrac || comp.area > N * maxAreaFrac || comp.boundary.length < 24) return;
             const hull = computeConvexHull(comp.boundary);
             const seedQuad = findMaxAreaQuadOnHull(hull);
             if (!seedQuad || !isConvexQuad(seedQuad)) return;
@@ -1131,13 +1139,14 @@
         }
         tryMaskCandidate(fgMask);
 
-        // 3B. Cue A2: Bright Low-Chroma Paper Sheet Mask (excels when paper sits on heterogeneous multi-color desk/floor)
-        if (bestConf < 0.78 && paperL >= 145) {
+        // 3B. Cue A2: Bright Low-Chroma Paper / Guilloche ID Card Mask
+        const maxSheetChroma = isCardHint ? 48 : 26;
+        if (bestConf < 0.78 && paperL >= (isCardHint ? 126 : 145)) {
             const paperMask = new Uint8Array(N);
-            const minSheetL = Math.max(mBgL + 14, Math.min(paperL - 36, 175));
+            const minSheetL = Math.max(mBgL + 12, Math.min(paperL - (isCardHint ? 44 : 36), 175));
             for (let i = 0; i < N; i++) {
                 const chroma = Math.hypot(A[i], B[i]);
-                if (L[i] >= minSheetL && chroma <= 26) {
+                if (L[i] >= minSheetL && chroma <= maxSheetChroma) {
                     paperMask[i] = 1;
                 }
             }
@@ -1272,7 +1281,8 @@
             }
         }
 
-        // Classify physical paper geometry & apply distortion-free ISO A4 lock when appropriate
+        // Classify physical paper geometry & apply distortion-free ISO A4 / ID-1 lock when appropriate
+        const PASSPORT_RATIO = 125.0 / 88.0;
         let paperType = 'freeform';
         if (modeHint === 'a4_portrait') {
             aspectWH = ISO_A4_RATIO_PORTRAIT;
@@ -1280,14 +1290,21 @@
         } else if (modeHint === 'a4_landscape') {
             aspectWH = ISO_A4_RATIO_LANDSCAPE;
             paperType = 'a4';
+        } else if (modeHint === 'id_card') {
+            aspectWH = aspectWH >= 1 ? ID_CARD_RATIO : (1 / ID_CARD_RATIO);
+            paperType = 'id_card';
+        } else if (modeHint === 'passport') {
+            aspectWH = aspectWH >= 1 ? PASSPORT_RATIO : (1 / PASSPORT_RATIO);
+            paperType = 'passport';
         } else if (modeHint === 'a4_auto') {
-            if (Math.abs(aspectWH - ISO_A4_RATIO_PORTRAIT) / ISO_A4_RATIO_PORTRAIT <= 0.18) {
+            if (Math.abs(aspectWH - ISO_A4_RATIO_PORTRAIT) / ISO_A4_RATIO_PORTRAIT <= 0.26) {
                 aspectWH = ISO_A4_RATIO_PORTRAIT;
                 paperType = 'a4';
-            } else if (Math.abs(aspectWH - ISO_A4_RATIO_LANDSCAPE) / ISO_A4_RATIO_LANDSCAPE <= 0.18) {
+            } else if (Math.abs(aspectWH - ISO_A4_RATIO_LANDSCAPE) / ISO_A4_RATIO_LANDSCAPE <= 0.26) {
                 aspectWH = ISO_A4_RATIO_LANDSCAPE;
                 paperType = 'a4';
             } else if (Math.abs(aspectWH - ID_CARD_RATIO) / ID_CARD_RATIO <= 0.10) {
+                aspectWH = ID_CARD_RATIO;
                 paperType = 'id_card';
             }
         }
@@ -1660,6 +1677,7 @@
         const isOfficeColor = (rawMode === 'auto_bright' || rawMode === 'office_color');
         const isBwSharp = (rawMode === 'bw_clean' || rawMode === 'bw_sharp');
         const isGrayLaser = (rawMode === 'grayscale' || rawMode === 'grayscale_laser');
+        const isCardSurface = options.surfaceHint === 'card';
 
         const { grid, gw, gh, block } = estimate2DIlluminationGrid(out, w, h);
 
@@ -1669,7 +1687,7 @@
         else if (isOfficeColor) manualContrast += 7;
         else if (isBwSharp) manualContrast += 26;
         else if (isGrayLaser) manualContrast += 14;
-        // Note: isClearNatural intentionally adds +0 global contrast offset so mid-bright paper never blows out to 255 glare
+        // Note: isClearNatural intentionally adds +0 global contrast offset so mid-bright paper/card never blows out to glare
 
         const cClamped = Math.max(-85, Math.min(95, manualContrast));
         const cFactor = (259 * (cClamped * 2.1 + 255)) / (255 * (259 - cClamped * 2.1));
@@ -1705,20 +1723,25 @@
                     const sat = maxC - minC;
                     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
 
-                    // Gentle shadow balance toward soft natural paper (~236..243), never blinding #FFFFFF
-                    const safeBg = Math.max(115, localBg);
-                    const paperGain = Math.min(1.28, Math.max(0.99, Math.pow(240 / safeBg, 0.58)));
+                    // Gentle shadow balance: anti-glare natural tone for plastic ID cards (~228) and crisp A4 paper (~237)
+                    const safeBg = Math.max(118, localBg);
+                    const targetTone = isCardSurface ? 228 : 237;
+                    const maxGainCap = isCardSurface ? 1.12 : 1.22;
+                    const gammaExp = isCardSurface ? 0.44 : 0.54;
+                    const paperGain = Math.min(maxGainCap, Math.max(0.99, Math.pow(targetTone / safeBg, gammaExp)));
                     const inkRatio = lum / safeBg;
 
                     // Anchor dark & fine anti-aliased gray character strokes so letters deepen instead of washing out
+                    const inkFloor = isCardSurface ? 0.87 : 0.84;
                     const t = Math.max(0, Math.min(1, (inkRatio - 0.34) / 0.56));
                     const s = t * t * (3 - 2 * t);
-                    let effGain = 0.85 + (paperGain - 0.85) * s;
+                    let effGain = inkFloor + (paperGain - inkFloor) * s;
 
-                    // Protect natural color luminance on portraits, red seals, blue signatures & gold SIM chips
-                    if (sat > 22) {
-                        const chromaW = Math.min(1, (sat - 22) / 38);
-                        const colorGain = 0.98 + (paperGain - 0.98) * 0.68;
+                    // Protect natural color luminance on portraits, guilloche patterns, red seals, blue signatures & gold SIM chips
+                    const satFloor = isCardSurface ? 14 : 22;
+                    if (sat > satFloor) {
+                        const chromaW = Math.min(1, (sat - satFloor) / 36);
+                        const colorGain = 0.99 + (paperGain - 0.99) * (isCardSurface ? 0.45 : 0.65);
                         effGain = effGain + (colorGain - effGain) * chromaW;
                     }
 
@@ -1726,10 +1749,11 @@
                     g *= effGain;
                     b *= effGain;
 
-                    // Soft highlight roll-off above 242 to eliminate harsh white glare
-                    if (r > 242) r = 242 + (r - 242) * 0.42;
-                    if (g > 242) g = 242 + (g - 242) * 0.42;
-                    if (b > 242) b = 242 + (b - 242) * 0.42;
+                    // Soft highlight roll-off to eliminate harsh white glare on paper or plastic card laminate
+                    const rollKnee = isCardSurface ? 236 : 239;
+                    if (r > rollKnee) r = rollKnee + (r - rollKnee) * 0.38;
+                    if (g > rollKnee) g = rollKnee + (g - rollKnee) * 0.38;
+                    if (b > rollKnee) b = rollKnee + (b - rollKnee) * 0.38;
                 } else if (isMagicWhite) {
                     const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
                     const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
@@ -2608,6 +2632,122 @@
         return workCanvas;
     }
 
+    function measureQuadEdgeAxes(corners) {
+        const ordered = orderQuadCornersClockwise(corners);
+        const [p0, p1, p2, p3] = ordered;
+        const topW = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+        const botW = Math.hypot(p2.x - p3.x, p2.y - p3.y);
+        const lftH = Math.hypot(p3.x - p0.x, p3.y - p0.y);
+        const rgtH = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const quadW = (topW + botW) * 0.5;
+        const quadH = (lftH + rgtH) * 0.5;
+        return { ordered, quadW, quadH, quadAspect: quadW / Math.max(1, quadH) };
+    }
+
+    function fitRgbaBufferContain(srcData, srcW, srcH, targetW, targetH) {
+        const dst = new Uint8ClampedArray(targetW * targetH * 4);
+        dst.fill(255);
+        const scale = Math.min(targetW / Math.max(1, srcW), targetH / Math.max(1, srcH));
+        const drawW = Math.max(1, Math.min(targetW, Math.round(srcW * scale)));
+        const drawH = Math.max(1, Math.min(targetH, Math.round(srcH * scale)));
+        const offX = Math.floor((targetW - drawW) * 0.5);
+        const offY = Math.floor((targetH - drawH) * 0.5);
+
+        const fullCorners = [
+            { x: 0, y: 0 },
+            { x: srcW - 1, y: 0 },
+            { x: srcW - 1, y: srcH - 1 },
+            { x: 0, y: srcH - 1 }
+        ];
+        const scaled = warpPerspectiveBuffer(srcData, srcW, srcH, fullCorners, drawW, drawH, true);
+        for (let y = 0; y < drawH; y++) {
+            const dy = offY + y;
+            for (let x = 0; x < drawW; x++) {
+                const dx = offX + x;
+                const si = (y * drawW + x) * 4;
+                const di = (dy * targetW + dx) * 4;
+                dst[di] = scaled.data[si];
+                dst[di + 1] = scaled.data[si + 1];
+                dst[di + 2] = scaled.data[si + 2];
+                dst[di + 3] = 255;
+            }
+        }
+        return { width: targetW, height: targetH, data: dst };
+    }
+
+    /**
+     * Distortion-free ID Card / CCCD / Passport perspective rectifier.
+     * Never stretches a portrait quad into a landscape target or vice versa,
+     * and never non-uniformly stretches an uncropped full camera frame.
+     */
+    function warpCardQuadTrueAspectBuffer(srcData, srcW, srcH, corners, targetW, targetH, options = {}) {
+        const useBicubic = options.useBicubic !== false;
+        const isDetected = options.isDetected !== false;
+        const guideRect = options.guideRect || null;
+        const { ordered, quadW, quadH, quadAspect } = measureQuadEdgeAxes(corners);
+        const targetAspect = targetW / Math.max(1, targetH);
+        const quadIsPortrait = quadH > quadW * 1.05;
+        const targetIsPortrait = targetH > targetW * 1.05;
+
+        if (!isDetected) {
+            if (guideRect && guideRect.w >= 16 && guideRect.h >= 16) {
+                const gx0 = Math.max(0, Math.min(srcW - 2, guideRect.x));
+                const gy0 = Math.max(0, Math.min(srcH - 2, guideRect.y));
+                const gx1 = Math.max(gx0 + 1, Math.min(srcW - 1, guideRect.x + guideRect.w - 1));
+                const gy1 = Math.max(gy0 + 1, Math.min(srcH - 1, guideRect.y + guideRect.h - 1));
+                const gCorners = [
+                    { x: gx0, y: gy0 },
+                    { x: gx1, y: gy0 },
+                    { x: gx1, y: gy1 },
+                    { x: gx0, y: gy1 }
+                ];
+                const warped = warpPerspectiveBuffer(srcData, srcW, srcH, gCorners, targetW, targetH, useBicubic);
+                return { ...warped, effectiveCorners: gCorners, rotated90: 0, mode: 'guide_roi' };
+            }
+
+            if (Math.abs(quadAspect - targetAspect) / targetAspect <= 0.045) {
+                const warped = warpPerspectiveBuffer(srcData, srcW, srcH, ordered, targetW, targetH, useBicubic);
+                return { ...warped, effectiveCorners: ordered, rotated90: 0, mode: 'precropped_direct' };
+            }
+
+            const contained = fitRgbaBufferContain(srcData, srcW, srcH, targetW, targetH);
+            return { ...contained, effectiveCorners: ordered, rotated90: 0, mode: 'contain_safe' };
+        }
+
+        if (quadIsPortrait !== targetIsPortrait) {
+            const warpedNatural = warpPerspectiveBuffer(srcData, srcW, srcH, ordered, targetH, targetW, useBicubic);
+            const rot = rotateRgbaBuffer(warpedNatural.data, targetH, targetW, 270);
+            return { width: targetW, height: targetH, data: rot.data, effectiveCorners: ordered, rotated90: -90, mode: 'quad_rot90' };
+        }
+
+        const warped = warpPerspectiveBuffer(srcData, srcW, srcH, ordered, targetW, targetH, useBicubic);
+        return { ...warped, effectiveCorners: ordered, rotated90: 0, mode: 'quad_direct' };
+    }
+
+    function warpCardQuadTrueAspectCanvas(srcCanvas, corners, targetW, targetH, options = {}) {
+        const sctx = srcCanvas.getContext('2d');
+        const srcImg = sctx.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+        const res = warpCardQuadTrueAspectBuffer(
+            srcImg.data,
+            srcCanvas.width,
+            srcCanvas.height,
+            corners,
+            targetW,
+            targetH,
+            options
+        );
+        const dstCanvas = document.createElement('canvas');
+        dstCanvas.width = res.width;
+        dstCanvas.height = res.height;
+        dstCanvas.getContext('2d').putImageData(new ImageData(res.data, res.width, res.height), 0, 0);
+        return {
+            canvas: dstCanvas,
+            effectiveCorners: res.effectiveCorners,
+            rotated90: res.rotated90,
+            mode: res.mode
+        };
+    }
+
     function classifyCccdSideCanvas(canvas) {
         const ctx = canvas.getContext('2d');
         const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -2628,9 +2768,11 @@
         computeHomographyDstToSrc,
         orderQuadCornersClockwise,
         isConvexQuad,
+        measureQuadEdgeAxes,
         detectDocumentQuadFromPixels,
         recover3DAspectRatio,
         warpPerspectiveBuffer,
+        warpCardQuadTrueAspectBuffer,
         detectTextDeskewAngleFromPixels,
         flattenAndEnhanceBuffer,
         applyOmniFixBuffer,
@@ -2641,6 +2783,7 @@
         formatCleanPdfFilename,
         detectDocumentQuadCanvas,
         warpPerspectiveCanvas,
+        warpCardQuadTrueAspectCanvas,
         detectTextDeskewCanvas,
         enhanceDocumentCanvas,
         classifyCccdSideCanvas,
