@@ -259,7 +259,7 @@
                 </button>
                 <button id="btnNavActions" class="sr-pillar-btn" role="tab" aria-selected="false" onclick="switchMainNav('actions')">
                     <svg width="15" height="15"><use href="#ico-actions-grid"/></svg>
-                    <span>Hành động</span>
+                    <span>Công cụ</span>
                 </button>
             </div>
 
@@ -442,7 +442,7 @@
                     </button>
                     <button type="button" class="btn btn-sm btn-cyan" onclick="switchMainNav('actions')">
                         <svg width="14" height="14"><use href="#ico-actions-grid"/></svg>
-                        <span>Tất cả Hành động</span>
+                        <span>Tất cả Công cụ</span>
                     </button>
                 </div>
             </div>
@@ -623,17 +623,22 @@
                                 </div>
                             </div>
 
-                            <!-- v5.1 Immediate Post-Scan Action Bar (Always visible right after scanning A4 / Batch / Edit) -->
+                            <!-- v5.3 Immediate Post-Scan Action Bar with Timestamped Filename & Print-Crisp Mode -->
                             <div id="a4PostScanActionBar" class="post-scan-action-card" aria-label="Thao tác lưu, chia sẻ và in tài liệu vừa quét">
                                 <div class="post-scan-head">
                                     <div class="post-scan-status">
                                         <span class="post-scan-dot"></span>
-                                        <span id="a4QuickFileHint">Chuẩn khổ A4 (210 × 297 mm) • Rõ nét tự nhiên</span>
+                                        <span id="a4QuickFileHint">Chuẩn khổ A4 (210 × 297 mm) • Tự cân bằng sáng tối rõ nét</span>
                                     </div>
                                     <button type="button" id="btnMobileOpenPdfOptions" class="btn btn-sm mobile-scan-only" onclick="toggleMobileInspectorSheet(true)">
                                         <svg width="13" height="13"><use href="#ico-sliders"/></svg>
                                         <span>Tùy chọn PDF</span>
                                     </button>
+                                </div>
+                                <div class="post-scan-name-strip" onclick="openSaveFileModal('rename_only')" title="Chạm để chỉnh sửa tên tệp theo sở thích">
+                                    <span class="post-scan-name-tag">📄 Tên lưu:</span>
+                                    <strong id="a4QuickFilenameLabel" class="post-scan-name-val">Tài liệu Scan A4</strong>
+                                    <span class="post-scan-name-edit">✎ Sửa tên</span>
                                 </div>
                                 <div class="post-scan-primary-grid">
                                     <button type="button" id="btnQuickSaveA4Pdf" class="btn btn-emerald post-scan-cta" onclick="exportMultiModePDF()">
@@ -650,6 +655,9 @@
                                     </button>
                                 </div>
                                 <div class="post-scan-secondary-row">
+                                    <button type="button" id="btnQuickPrintCrispA4" class="btn btn-sm" onclick="applyPrintCrispModeQuick('a4')" title="Tối ưu nền trắng tinh &amp; nét chữ đậm sắc để in không bị mờ hay tối nội dung">
+                                        🖨️ Màu chuẩn In
+                                    </button>
                                     <button type="button" id="btnQuickSaveA4Jpg" class="btn btn-sm" onclick="exportCurrentToImages('jpeg')">
                                         🖼️ Lưu Ảnh JPG
                                     </button>
@@ -679,7 +687,8 @@
                                 <div class="control-group">
                                     <span class="control-label">Chất lượng lọc:</span>
                                     <select id="a4PageBgMode" class="input-select" onchange="onSelectedA4FilterChange(this.value)">
-                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Sáng nhẹ)</option>
+                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Cân bằng sáng tối)</option>
+                                        <option value="print_crisp">Chuẩn In sắc nét (Chống mờ &amp; tối)</option>
                                         <option value="white_bg">AI Làm phẳng trắng &amp; Khử bóng</option>
                                         <option value="auto_bright">Màu văn phòng tươi nét</option>
                                         <option value="bw_clean">Scan trắng đen siêu nét</option>
@@ -690,8 +699,8 @@
 
                                 <div class="control-group ml-auto">
                                     <span class="control-label">Góc chữ:</span>
-                                    <input type="range" id="a4FineRotSlider" class="slider" style="width:86px;" min="-15" max="15" step="0.05" value="0" oninput="onSelectedA4FineRotate(this.value)">
-                                    <input type="number" id="a4FineRotNum" class="input-num" style="width:76px;" min="-15" max="15" step="0.05" value="0.00" oninput="onSelectedA4FineRotate(this.value)">
+                                    <input type="range" id="a4FineRotSlider" class="slider" style="width:86px;" min="-15" max="15" step="0.05" value="0" oninput="onSelectedA4FineRotate(this.value)" onchange="commitSelectedA4Slider('rot', this.value)">
+                                    <input type="number" id="a4FineRotNum" class="input-num" style="width:76px;" min="-15" max="15" step="0.05" value="0.00" oninput="onSelectedA4FineRotate(this.value)" onchange="commitSelectedA4Slider('rot', this.value)">
                                     <span class="control-label">°</span>
                                 </div>
                             </div>
@@ -699,12 +708,12 @@
                             <div class="slider-row-grid">
                                 <div class="slider-box">
                                     <span class="control-label">Độ sáng:</span>
-                                    <input type="range" id="a4BrightSlider" class="slider" min="-50" max="50" step="1" value="0" oninput="onSelectedA4Sliders()">
+                                    <input type="range" id="a4BrightSlider" class="slider" min="-50" max="50" step="1" value="0" oninput="onSelectedA4Sliders(false)" onchange="onSelectedA4Sliders(true)">
                                     <span id="a4BrightVal" class="slider-val" title="Nhấp đúp về 0" ondblclick="resetSelectedA4Slider('brightness')">0</span>
                                 </div>
                                 <div class="slider-box">
                                     <span class="control-label">Tương phản:</span>
-                                    <input type="range" id="a4ContrastSlider" class="slider" min="-50" max="50" step="1" value="0" oninput="onSelectedA4Sliders()">
+                                    <input type="range" id="a4ContrastSlider" class="slider" min="-50" max="50" step="1" value="0" oninput="onSelectedA4Sliders(false)" onchange="onSelectedA4Sliders(true)">
                                     <span id="a4ContrastVal" class="slider-val" title="Nhấp đúp về 0" ondblclick="resetSelectedA4Slider('contrast')">0</span>
                                 </div>
                             </div>
@@ -811,7 +820,8 @@
                             <div class="field-row config-full">
                                 <label for="mpGlobalBgMode">Lọc đồng loạt:</label>
                                 <select id="mpGlobalBgMode" class="input-select">
-                                    <option value="clear_natural" selected>Rõ nét tự nhiên (Sáng nhẹ)</option>
+                                    <option value="clear_natural" selected>Rõ nét tự nhiên (Cân bằng sáng tối)</option>
+                                    <option value="print_crisp">Chuẩn In sắc nét (Chống mờ &amp; tối)</option>
                                     <option value="white_bg">AI Làm phẳng trắng &amp; Khử bóng</option>
                                     <option value="auto_bright">Màu văn phòng tươi nét</option>
                                     <option value="bw_clean">Scan trắng đen siêu nét</option>
@@ -826,14 +836,21 @@
                                     Áp dụng chế độ lọc cho toàn bộ trang
                                 </button>
                             </div>
+
+                            <div class="check-options-row config-full">
+                                <label class="checkbox-label" title="Tự động chuyển nền giấy trắng sạch #FFFFFF và tăng độ đậm nét chữ khi bấm In để bản in không bao giờ bị mờ hoặc tối xám">
+                                    <input type="checkbox" id="chkAutoPrintCrisp" checked>
+                                    🖨️ Tự tối ưu màu chuẩn In khi bấm In (chống mờ &amp; tối nội dung)
+                                </label>
+                            </div>
                         </div>
 
                         <div class="field-col" style="padding-top:9px; border-top:1px solid var(--lg-border-outer);">
-                            <label for="mpPdfFilename">Tên tệp xuất ra (Tự bỏ dấu gạch dưới _):</label>
-                            <input type="text" id="mpPdfFilename" class="input-text" value="Tai lieu scan A4.pdf" oninput="updateCleanNameHints()">
+                            <label for="mpPdfFilename">Tên tệp lưu (Tự cập nhật ngày giờ • Sửa tùy ý):</label>
+                            <input type="text" id="mpPdfFilename" class="input-text" value="Tài liệu Scan A4" oninput="onManualFilenameInput('a4')">
                             <div class="clean-filename-hint">
                                 <span>✓ Tệp tải về:</span>
-                                <strong id="mpCleanNamePreview">Tai lieu scan A4.pdf</strong>
+                                <strong id="mpCleanNamePreview">Tài liệu Scan A4.pdf</strong>
                             </div>
                         </div>
 
@@ -913,6 +930,12 @@
                     </div>
                 </div>
 
+                <div class="post-scan-name-strip" onclick="openSaveFileModal('rename_only')" title="Chạm để chỉnh sửa tên tệp theo sở thích">
+                    <span class="post-scan-name-tag">📄 Tên lưu:</span>
+                    <strong id="dualQuickFilenameLabel" class="post-scan-name-val">Tài liệu Scan A4</strong>
+                    <span class="post-scan-name-edit">✎ Sửa tên</span>
+                </div>
+
                 <!-- v5.2 One-Tap CCCD Print & Export Arrangement Selector: Hàng Dọc (Trên • Dưới) vs Hàng Ngang (Trái • Phải) -->
                 <div class="dual-arrange-bar" role="group" aria-label="Tùy chọn xếp CCCD hàng dọc hoặc hàng ngang khi in và xuất">
                     <span class="dual-arrange-label">Xếp CCCD khi in / xuất:</span>
@@ -942,6 +965,9 @@
                 </div>
 
                 <div class="post-scan-secondary-row">
+                    <button type="button" id="btnQuickPrintCrispDual" class="btn btn-sm" onclick="applyPrintCrispModeQuick('dual')" title="Tối ưu nền trắng tinh &amp; nét chữ đậm sắc để in CCCD không bị mờ hay tối nội dung">
+                        🖨️ Màu chuẩn In
+                    </button>
                     <button type="button" id="btnQuickSaveDualJpg" class="btn btn-sm" onclick="exportDualComposedImage()">
                         🖼️ Lưu Ảnh CCCD (.jpg)
                     </button>
@@ -1028,14 +1054,15 @@
                                     <span class="control-label">Xoay:</span>
                                     <button id="btnRotL_front" class="btn btn-sm" onclick="rotateCard90('front', -90)" disabled>↺ -90°</button>
                                     <button id="btnRotR_front" class="btn btn-sm" onclick="rotateCard90('front', 90)" disabled>↻ +90°</button>
-                                    <input type="range" id="rotSlider_front" class="slider" style="width:85px;" min="-45" max="45" step="0.1" value="0" oninput="onFineRotateChange('front', this.value)" disabled>
-                                    <input type="number" id="rotNum_front" class="input-num" style="width:68px;" min="-45" max="45" step="0.1" value="0.0" oninput="onFineRotateChange('front', this.value)" disabled>
+                                    <input type="range" id="rotSlider_front" class="slider" style="width:85px;" min="-45" max="45" step="0.1" value="0" oninput="onFineRotateChange('front', this.value)" onchange="commitDualSlider('front')" disabled>
+                                    <input type="number" id="rotNum_front" class="input-num" style="width:68px;" min="-45" max="45" step="0.1" value="0.0" oninput="onFineRotateChange('front', this.value)" onchange="commitDualSlider('front')" disabled>
                                     <span class="control-label">°</span>
                                 </div>
                                 <div class="control-group ml-auto">
                                     <span class="control-label">Chất lượng:</span>
                                     <select id="bgMode_front" class="input-select" onchange="onBgModeChange('front', this.value)">
-                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Sáng nhẹ)</option>
+                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Cân bằng sáng tối)</option>
+                                        <option value="print_crisp">Chuẩn In sắc nét (Chống mờ &amp; tối)</option>
                                         <option value="white_bg">AI Phẳng trắng sạch</option>
                                         <option value="auto_bright">Màu văn phòng tươi</option>
                                         <option value="original">Màu gốc</option>
@@ -1048,12 +1075,12 @@
                             <div class="slider-row-grid">
                                 <div class="slider-box">
                                     <span class="control-label">Sáng:</span>
-                                    <input type="range" id="brightSlider_front" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('front')" disabled>
+                                    <input type="range" id="brightSlider_front" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('front', false)" onchange="onAdjustSlider('front', true)" disabled>
                                     <span id="brightVal_front" class="slider-val" ondblclick="resetSingleSlider('front', 'brightness')">0</span>
                                 </div>
                                 <div class="slider-box">
                                     <span class="control-label">Tương phản:</span>
-                                    <input type="range" id="contrastSlider_front" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('front')" disabled>
+                                    <input type="range" id="contrastSlider_front" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('front', false)" onchange="onAdjustSlider('front', true)" disabled>
                                     <span id="contrastVal_front" class="slider-val" ondblclick="resetSingleSlider('front', 'contrast')">0</span>
                                 </div>
                             </div>
@@ -1111,14 +1138,15 @@
                                     <span class="control-label">Xoay:</span>
                                     <button id="btnRotL_back" class="btn btn-sm" onclick="rotateCard90('back', -90)" disabled>↺ -90°</button>
                                     <button id="btnRotR_back" class="btn btn-sm" onclick="rotateCard90('back', 90)" disabled>↻ +90°</button>
-                                    <input type="range" id="rotSlider_back" class="slider" style="width:85px;" min="-45" max="45" step="0.1" value="0" oninput="onFineRotateChange('back', this.value)" disabled>
-                                    <input type="number" id="rotNum_back" class="input-num" style="width:68px;" min="-45" max="45" step="0.1" value="0.0" oninput="onFineRotateChange('back', this.value)" disabled>
+                                    <input type="range" id="rotSlider_back" class="slider" style="width:85px;" min="-45" max="45" step="0.1" value="0" oninput="onFineRotateChange('back', this.value)" onchange="commitDualSlider('back')" disabled>
+                                    <input type="number" id="rotNum_back" class="input-num" style="width:68px;" min="-45" max="45" step="0.1" value="0.0" oninput="onFineRotateChange('back', this.value)" onchange="commitDualSlider('back')" disabled>
                                     <span class="control-label">°</span>
                                 </div>
                                 <div class="control-group ml-auto">
                                     <span class="control-label">Chất lượng:</span>
                                     <select id="bgMode_back" class="input-select" onchange="onBgModeChange('back', this.value)">
-                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Sáng nhẹ)</option>
+                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Cân bằng sáng tối)</option>
+                                        <option value="print_crisp">Chuẩn In sắc nét (Chống mờ &amp; tối)</option>
                                         <option value="white_bg">AI Phẳng trắng sạch</option>
                                         <option value="auto_bright">Màu văn phòng tươi</option>
                                         <option value="original">Màu gốc</option>
@@ -1131,12 +1159,12 @@
                             <div class="slider-row-grid">
                                 <div class="slider-box">
                                     <span class="control-label">Sáng:</span>
-                                    <input type="range" id="brightSlider_back" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('back')" disabled>
+                                    <input type="range" id="brightSlider_back" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('back', false)" onchange="onAdjustSlider('back', true)" disabled>
                                     <span id="brightVal_back" class="slider-val" ondblclick="resetSingleSlider('back', 'brightness')">0</span>
                                 </div>
                                 <div class="slider-box">
                                     <span class="control-label">Tương phản:</span>
-                                    <input type="range" id="contrastSlider_back" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('back')" disabled>
+                                    <input type="range" id="contrastSlider_back" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('back', false)" onchange="onAdjustSlider('back', true)" disabled>
                                     <span id="contrastVal_back" class="slider-val" ondblclick="resetSingleSlider('back', 'contrast')">0</span>
                                 </div>
                             </div>
@@ -1262,11 +1290,11 @@
                             </div>
 
                             <div class="field-col" style="padding-top:10px; border-top:1px solid var(--lg-border-outer);">
-                                <label for="dualPdfFilename">Tên tệp PDF xuất ra (Không dấu gạch dưới _):</label>
-                                <input type="text" id="dualPdfFilename" class="input-text" value="Giay to scan A4.pdf" oninput="updateCleanNameHints()">
+                                <label for="dualPdfFilename">Tên tệp lưu (Tự cập nhật ngày giờ • Sửa tùy ý):</label>
+                                <input type="text" id="dualPdfFilename" class="input-text" value="Tài liệu Scan A4" oninput="onManualFilenameInput('dual')">
                                 <div class="clean-filename-hint">
                                     <span>✓ Tệp tải về:</span>
-                                    <strong id="dualCleanNamePreview">Giay to scan A4.pdf</strong>
+                                    <strong id="dualCleanNamePreview">Tài liệu Scan A4.pdf</strong>
                                 </div>
                             </div>
 
@@ -1293,17 +1321,17 @@
         </div>
 
         <!-- ===================================================================
-             PILLAR 3: HÀNH ĐỘNG (3-TAB ACTION CENTER — IMG_5747, 5748, 5749, 5750)
+             PILLAR 3: CÔNG CỤ (3-TAB TOOL CENTER — IMG_5747, 5748, 5749, 5750)
              100% FULL UNLOCKED FEATURES • ZERO PAYWALLS • PRISMATIC LIQUID GLASS
              =================================================================== -->
         <section id="viewActionsHub" class="actions-hub-shell hidden">
             <div class="sr-hero-heading-row">
-                <h2 class="sr-page-big-title">Hành động</h2>
+                <h2 class="sr-page-big-title">Công cụ</h2>
                 <span class="action-full-pill">FULL 100% TÍNH NĂNG</span>
             </div>
 
             <!-- 3-Tab Segmented Capsule: Quét | Biên tập | Chia sẻ -->
-            <div class="sr-actions-tabs" role="tablist" aria-label="Danh mục hành động">
+            <div class="sr-actions-tabs" role="tablist" aria-label="Danh mục công cụ">
                 <button type="button" id="btnActTabScan" class="sr-action-tab-btn active" role="tab" aria-selected="true" onclick="switchActionsHubTab('scan')">Quét</button>
                 <button type="button" id="btnActTabEdit" class="sr-action-tab-btn" role="tab" aria-selected="false" onclick="switchActionsHubTab('edit')">Biên tập</button>
                 <button type="button" id="btnActTabShare" class="sr-action-tab-btn" role="tab" aria-selected="false" onclick="switchActionsHubTab('share')">Chia sẻ</button>
@@ -1570,7 +1598,7 @@
         </button>
         <button type="button" id="dockWingActions" class="capsule-dock-wing" onclick="switchMainNav('actions')">
             <svg width="20" height="20"><use href="#ico-actions-grid"/></svg>
-            <span>Hành động</span>
+            <span>Công cụ</span>
         </button>
     </nav>
 
@@ -2210,7 +2238,7 @@
                                 Quét &amp; Ghép Tài Liệu A4 Rõ Nét, Ghép 2 Mặt CCCD &amp; Hộ Chiếu, Biên Tập Toàn Năng, OCR 41 Ngôn Ngữ &amp; PDF Offline
                             </div>
                         </div>
-                        <span id="aboutVersionBadge" class="status-chip loaded" style="font-size:12.5px; font-weight:800;">Phiên bản 5.2.0</span>
+                        <span id="aboutVersionBadge" class="status-chip loaded" style="font-size:12.5px; font-weight:800;">Phiên bản 5.3.0</span>
                     </div>
                     <div class="app-about-copyright" id="aboutCopyrightText">
                         <strong>Bản quyền:</strong> Copyright © Tiến Phạm — Ban QLDA ĐTXD công trình Nông Nghiệp — Thành Phố Đồng Nai.
@@ -2220,12 +2248,12 @@
                 <div class="update-version-strip">
                     <div class="update-ver-box">
                         <span class="update-ver-label">Phiên bản hiện tại</span>
-                        <strong id="updCurrentVerText" class="update-ver-num">5.2.0</strong>
+                        <strong id="updCurrentVerText" class="update-ver-num">5.3.0</strong>
                     </div>
                     <div style="font-size:18px; font-weight:800; color:var(--text-muted);">→</div>
                     <div class="update-ver-box">
                         <span class="update-ver-label">Phiên bản mới nhất</span>
-                        <strong id="updLatestVerText" class="update-ver-num" style="color:var(--accent-emerald);">5.2.0</strong>
+                        <strong id="updLatestVerText" class="update-ver-num" style="color:var(--accent-emerald);">5.3.0</strong>
                     </div>
                     <span id="updStatusBadge" class="status-chip loaded ml-auto">Đang là bản mới nhất</span>
                 </div>
@@ -2237,7 +2265,7 @@
                 <div class="crop-preview-box" style="display:flex; flex-direction:column; gap:8px;">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
                         <strong style="font-size:12.8px; color:var(--text-primary);">Lịch sử cập nhật phần mềm (Tất cả phiên bản):</strong>
-                        <span id="updReleaseDateText" style="font-size:11.5px; color:var(--text-muted); font-weight:600;">2026-12-20</span>
+                        <span id="updReleaseDateText" style="font-size:11.5px; color:var(--text-muted); font-weight:600;">2026-12-25</span>
                     </div>
                     <div id="updChangelogList" class="version-history-timeline"></div>
                 </div>
@@ -2536,6 +2564,47 @@
                 <svg width="17" height="17"><use href="#ico-fingerprint"/></svg>
                 <span>Mở bằng Face ID / Vân tay</span>
             </button>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+         10G. MODAL: ĐẶT TÊN & LƯU TỆP (TÀI LIỆU SCAN A4 - dd/mm/yyyy HH:mm)
+         ======================================================================= -->
+    <div id="saveFileModal" class="modal-backdrop no-print hidden">
+        <div class="modal-dialog" style="max-width:520px;">
+            <div class="modal-header">
+                <div>
+                    <h3 id="saveFileModalTitle">Đặt Tên &amp; Lưu Tệp</h3>
+                    <p id="saveFileModalSubtitle">Tự động gán ngày giờ quét/chỉnh sửa — Bạn có thể đổi tên theo sở thích trước khi lưu</p>
+                </div>
+                <button class="btn btn-icon-only" onclick="closeSaveFileModal()" aria-label="Đóng">✕</button>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+                <div class="field-col">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                        <label for="saveModalFilenameInput" style="font-weight:700;">Tên tệp lưu về thiết bị:</label>
+                        <button type="button" id="btnResetSaveTimestamp" class="btn btn-sm" onclick="resetSaveModalTimestampName()" title="Đặt lại về Tài liệu Scan A4 - dd/mm/yyyy HH:mm">
+                            🕒 Đặt theo ngày giờ hiện tại
+                        </button>
+                    </div>
+                    <div class="save-modal-input-wrap">
+                        <input type="text" id="saveModalFilenameInput" class="input-text save-modal-input" value="Tài liệu Scan A4" oninput="onSaveModalNameInput()" onkeydown="onSaveModalKeydown(event)" autocomplete="off">
+                        <span id="saveModalExtBadge" class="save-modal-ext-pill">.pdf</span>
+                    </div>
+                    <div class="clean-filename-hint" style="margin-top:4px;">
+                        <span>✓ Tên tệp thực tế:</span>
+                        <strong id="saveModalCleanPreview">Tài liệu Scan A4.pdf</strong>
+                    </div>
+                </div>
+
+                <div class="toolbar-row" style="justify-content:flex-end; gap:8px; padding-top:4px;">
+                    <button type="button" id="btnCancelSaveModal" class="btn" onclick="closeSaveFileModal()">Hủy</button>
+                    <button type="button" id="btnConfirmSaveModal" class="btn btn-emerald" onclick="confirmSaveFileModal()">
+                        <svg width="15" height="15"><use href="#ico-pdf"/></svg>
+                        <span id="btnConfirmSaveModalLabel">✓ Lưu Tệp Ngay</span>
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
