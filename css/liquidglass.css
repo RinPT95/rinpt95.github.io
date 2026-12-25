@@ -3773,6 +3773,81 @@ html[data-screen-tier="compact"] .capsule-center-orb {
 /* ============================================================================
    11. EXACT 1:1 MILLIMETER PRINT ENGINE (@media print)
    ============================================================================ */
+/* v5.3 Post-Scan Timestamped Filename Strip & Save File Modal */
+.post-scan-name-strip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border-radius: 11px;
+    background: var(--lg-fill-well);
+    border: 1px solid var(--lg-border-outer);
+    cursor: pointer;
+    min-width: 0;
+    max-width: 100%;
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.post-scan-name-strip:hover {
+    border-color: var(--accent-blue);
+}
+
+.post-scan-name-tag {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.post-scan-name-val {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+}
+
+.post-scan-name-edit {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(6, 182, 212, 0.12);
+}
+
+.save-modal-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    min-width: 0;
+}
+
+.save-modal-input {
+    flex: 1;
+    min-width: 0;
+    font-size: 13.5px;
+    font-weight: 700;
+}
+
+.save-modal-ext-pill {
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: var(--lg-fill-well);
+    border: 1px solid var(--lg-border-outer);
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--accent-emerald);
+    flex-shrink: 0;
+}
+
 #print-area {
     display: none;
 }

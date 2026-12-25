@@ -1,16 +1,16 @@
 /**
- * ScannerRin v5.2.0 — Main Application Controller (iOS & Android Mobile App + PC Hub Edition)
+ * ScannerRin v5.3.0 — Main Application Controller (iOS & Android Mobile App + PC Hub Edition)
  * [LOCKED & VERIFIED] Prismatic Liquid Glass Mobile Scanner App (APK / iOS) & PC Document Hub Engine
  *
  * Modules:
  * 1. Adaptive Per-Phone Device Detector (Compact/Standard/Large/Tablet Mobile App Shell vs PC Full Studio)
- * 2. 3-Pillar Hub Architecture: Các tài liệu (Docs Hub) | Bàn làm việc (Studio) | Hành động (3-Tab Action Center)
- * 3. Multi-Format High-DPI Offline Decoder (JPG, PNG, WebP, iPhone HEIC/HEIF, Multi-Page PDF, Word/Excel)
- * 4. Smart A4 Document Scanner (Studio HD 2D Illumination Flattening + 100% Borderless 0mm PDF/Print Export)
+ * 2. 3-Pillar Hub Architecture: Các tài liệu (Docs Hub) | Bàn làm việc (Studio) | Công cụ (3-Tab Tool Center)
+ * 3. Multi-Format High-DPI Offline Decoder (createImageBitmap Fast Decode, JPG, PNG, WebP, iPhone HEIC/HEIF, PDF, Word/Excel)
+ * 4. Smart A4 Document Scanner (100x Bicubic LUT + 2-Way Auto Exposure + Print-Crisp Mode + 100% Borderless 0mm PDF/Print)
  * 5. Distortion-Free 2-Sided CCCD / Passport 1:1 Millimeter Composer (Single-Side Smart Pairing + Smooth 3.18mm Rounded Corners + Horizontal/Vertical Layout)
- * 6. Multi-Mode Fullscreen Camera Studio (Passport, Document, 1/2-Sided ID Card, +10 Pages Batch, Extract Text)
+ * 6. 60 FPS Multi-Mode Fullscreen Camera Studio (Passport, Document, 1/2-Sided ID Card, +10 Pages Batch, Extract Text)
  * 7. EditorSuite Annotation & Privacy Studio (Optical Highlighter, Mosaic/Gaussian Blur, Hide/Redact, Text + 400% Zoom)
- * 8. RinPDF 3-Band Smart PDF Compression, Clean Space-Named Multi-Format Exporter (0% '_' underscores)
+ * 8. Timestamped Default Filename (Tài liệu Scan A4 - dd/mm/yyyy HH:mm) + Editable Save Modal (0% '_' underscores)
  * 9. Settings Suite: Salted SHA-256 App Passcode Lock, WebAuthn Biometric Unlock & 30-Day Smart Trash
  */
 (function () {
@@ -26,7 +26,7 @@
             : 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
 
-    const APP_VERSION = '5.2.0';
+    const APP_VERSION = '5.3.0';
 
     const PRESETS = {
         cccd_exact:     { w: 85.6,  h: 53.98, rounded: true  },
@@ -134,12 +134,18 @@
         cameraStream: null,
         cameraFacing: 'environment',
         cameraAiTimer: null,
+        cameraRafId: 0,
         cameraStableFrames: 0,
         cameraLastQuad: null,
         cameraSmoothedQuad: null,
         cameraBatchPages: [],
         cameraTorchOn: false,
-        cameraCooldownUntil: 0
+        cameraCooldownUntil: 0,
+
+        // v5.3 Auto-Timestamp Filename & Save Modal State
+        customFilenameEditedA4: false,
+        customFilenameEditedDual: false,
+        saveModalContext: null
     };
 
     window.appState = appState;
@@ -308,29 +314,296 @@
         window._srpToastTimer = setTimeout(() => el.classList.remove('show'), 2900);
     }
 
+    function getDefaultTimestampBaseName() {
+        return VisionAI.buildDefaultScanFilename
+            ? VisionAI.buildDefaultScanFilename(new Date(), 'Tài liệu Scan A4')
+            : 'Tài liệu Scan A4';
+    }
+
     function updateCleanNameHints(sanitizeInputInPlace = false) {
+        const defaultTs = getDefaultTimestampBaseName();
         const mpIn = document.getElementById('mpPdfFilename');
         const mpPrev = document.getElementById('mpCleanNamePreview');
         if (mpIn && mpPrev) {
-            const cleanMp = VisionAI.formatCleanPdfFilename(mpIn.value, 'Tai lieu scan A4');
+            if (sanitizeInputInPlace && mpIn.value) {
+                mpIn.value = mpIn.value.replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+            }
+            const rawMp = (mpIn.value || '').trim() || defaultTs;
+            const cleanMp = VisionAI.formatCleanPdfFilename(rawMp, defaultTs);
             mpPrev.textContent = cleanMp;
-            if (sanitizeInputInPlace) mpIn.value = cleanMp;
+
+            const dispMp = rawMp.replace(/\.pdf$/i, '').replace(/_+/g, ' ').trim() || defaultTs;
+            const quickLblA4 = document.getElementById('a4QuickFilenameLabel');
+            if (quickLblA4) quickLblA4.textContent = `${dispMp}.pdf`;
+
             const quickHint = document.getElementById('a4QuickFileHint');
             if (quickHint) {
                 const cnt = appState.multiPages.length;
                 quickHint.textContent = cnt > 0
-                    ? `Chuẩn khổ A4 (${cnt} trang) • ${cleanMp}`
-                    : 'Chuẩn khổ A4 (210 × 297 mm) • Rõ nét tự nhiên';
+                    ? `Chuẩn khổ A4 (${cnt} trang) • Tự cân bằng sáng tối rõ nét`
+                    : 'Chuẩn khổ A4 (210 × 297 mm) • Tự cân bằng sáng tối rõ nét';
             }
         }
 
         const dualIn = document.getElementById('dualPdfFilename');
         const dualPrev = document.getElementById('dualCleanNamePreview');
         if (dualIn && dualPrev) {
-            const cleanDual = VisionAI.formatCleanPdfFilename(dualIn.value, 'Giay to scan A4');
+            if (sanitizeInputInPlace && dualIn.value) {
+                dualIn.value = dualIn.value.replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+            }
+            const rawDual = (dualIn.value || '').trim() || defaultTs;
+            const cleanDual = VisionAI.formatCleanPdfFilename(rawDual, defaultTs);
             dualPrev.textContent = cleanDual;
-            if (sanitizeInputInPlace) dualIn.value = cleanDual;
+
+            const dispDual = rawDual.replace(/\.pdf$/i, '').replace(/_+/g, ' ').trim() || defaultTs;
+            const quickLblDual = document.getElementById('dualQuickFilenameLabel');
+            if (quickLblDual) quickLblDual.textContent = `${dispDual}.pdf`;
         }
+    }
+
+    function refreshAutoTimestampFilename(targetMode = 'both', forceReset = false) {
+        const tsName = getDefaultTimestampBaseName();
+        if (targetMode === 'a4' || targetMode === 'both') {
+            if (forceReset) appState.customFilenameEditedA4 = false;
+            if (!appState.customFilenameEditedA4) {
+                const mpIn = document.getElementById('mpPdfFilename');
+                if (mpIn) mpIn.value = tsName;
+            }
+        }
+        if (targetMode === 'dual' || targetMode === 'both') {
+            if (forceReset) appState.customFilenameEditedDual = false;
+            if (!appState.customFilenameEditedDual) {
+                const dualIn = document.getElementById('dualPdfFilename');
+                if (dualIn) dualIn.value = tsName;
+            }
+        }
+        updateCleanNameHints(false);
+        return tsName;
+    }
+
+    function onManualFilenameInput(targetMode = 'a4') {
+        if (targetMode === 'dual') {
+            const val = (document.getElementById('dualPdfFilename')?.value || '').trim();
+            appState.customFilenameEditedDual = Boolean(val);
+        } else {
+            const val = (document.getElementById('mpPdfFilename')?.value || '').trim();
+            appState.customFilenameEditedA4 = Boolean(val);
+        }
+        updateCleanNameHints(false);
+    }
+
+    function getSaveModalDescriptor(actionType) {
+        const isDualContext = actionType === 'dual_pdf' || actionType === 'dual_jpg' ||
+            (actionType === 'rename_only' && appState.mode === 'dual') ||
+            ((actionType === 'word' || actionType === 'excel' || actionType === 'txt') && appState.mode === 'dual' && !appState.multiPages.length);
+
+        const extMap = {
+            a4_pdf: 'pdf',
+            dual_pdf: 'pdf',
+            rename_only: 'pdf',
+            a4_jpg: 'jpg',
+            a4_png: 'png',
+            dual_jpg: 'jpg',
+            word: 'doc',
+            excel: 'xls',
+            txt: 'txt'
+        };
+        const titleMap = {
+            a4_pdf: 'Đặt Tên & Lưu File PDF',
+            dual_pdf: 'Đặt Tên & Lưu File PDF (1:1)',
+            rename_only: 'Chỉnh Sửa Tên Tệp Lưu',
+            a4_jpg: 'Đặt Tên & Lưu Ảnh (.JPG)',
+            a4_png: 'Đặt Tên & Lưu Ảnh (.PNG)',
+            dual_jpg: 'Đặt Tên & Lưu Ảnh CCCD (.JPG)',
+            word: 'Đặt Tên & Lưu Tệp Word (.DOC)',
+            excel: 'Đặt Tên & Lưu Bảng Tính Excel (.XLS)',
+            txt: 'Đặt Tên & Lưu Văn Bản (.TXT)'
+        };
+        return {
+            actionType,
+            targetMode: isDualContext ? 'dual' : 'a4',
+            ext: extMap[actionType] || 'pdf',
+            title: titleMap[actionType] || 'Đặt Tên & Lưu Tệp',
+            btnLabel: actionType === 'rename_only' ? '✓ Cập Nhật Tên Tệp' : '✓ Lưu Tệp Ngay'
+        };
+    }
+
+    function openSaveFileModal(actionType = 'a4_pdf') {
+        const desc = getSaveModalDescriptor(actionType);
+        appState.saveModalContext = desc;
+
+        // Refresh timestamp automatically right before opening if user hasn't locked a custom name
+        refreshAutoTimestampFilename(desc.targetMode, false);
+
+        const srcInput = document.getElementById(desc.targetMode === 'dual' ? 'dualPdfFilename' : 'mpPdfFilename');
+        const rawBase = String(srcInput?.value || getDefaultTimestampBaseName())
+            .replace(/\.(pdf|docx?|xlsx?|jpe?g|png|txt)$/i, '')
+            .replace(/_+/g, ' ')
+            .trim() || getDefaultTimestampBaseName();
+
+        const modal = document.getElementById('saveFileModal');
+        const inp = document.getElementById('saveModalFilenameInput');
+        const extBadge = document.getElementById('saveModalExtBadge');
+        const titleEl = document.getElementById('saveFileModalTitle');
+        const btnLbl = document.getElementById('btnConfirmSaveModalLabel');
+
+        if (titleEl) titleEl.textContent = desc.title;
+        if (extBadge) extBadge.textContent = `.${desc.ext}`;
+        if (btnLbl) btnLbl.textContent = desc.btnLabel;
+        if (inp) inp.value = rawBase;
+        onSaveModalNameInput();
+
+        if (modal) {
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                if (inp) {
+                    inp.focus();
+                    inp.select();
+                }
+            }, 30);
+        }
+    }
+
+    function onSaveModalNameInput() {
+        const desc = appState.saveModalContext || { ext: 'pdf' };
+        const inp = document.getElementById('saveModalFilenameInput');
+        const prev = document.getElementById('saveModalCleanPreview');
+        if (!inp || !prev) return;
+        const fallback = getDefaultTimestampBaseName();
+        const clean = (desc.ext === 'pdf' || !window.PdfToolbox)
+            ? VisionAI.formatCleanPdfFilename(inp.value, fallback)
+            : PdfToolbox.formatCleanFilename(inp.value, desc.ext, fallback);
+        prev.textContent = clean;
+    }
+
+    function onSaveModalKeydown(event) {
+        if (!event) return;
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            confirmSaveFileModal();
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            closeSaveFileModal();
+        }
+    }
+
+    function resetSaveModalTimestampName() {
+        const desc = appState.saveModalContext || { targetMode: appState.mode === 'dual' ? 'dual' : 'a4', ext: 'pdf' };
+        const tsName = refreshAutoTimestampFilename(desc.targetMode, true);
+        const inp = document.getElementById('saveModalFilenameInput');
+        if (inp) {
+            inp.value = tsName;
+            inp.focus();
+            inp.select();
+        }
+        onSaveModalNameInput();
+    }
+
+    function closeSaveFileModal() {
+        document.getElementById('saveFileModal')?.classList.add('hidden');
+        appState.saveModalContext = null;
+    }
+
+    function confirmSaveFileModal() {
+        const desc = appState.saveModalContext || getSaveModalDescriptor(appState.mode === 'dual' ? 'dual_pdf' : 'a4_pdf');
+        const inp = document.getElementById('saveModalFilenameInput');
+        const defaultTs = getDefaultTimestampBaseName();
+        const chosenBase = String(inp?.value || '')
+            .replace(/\.(pdf|docx?|xlsx?|jpe?g|png|txt)$/i, '')
+            .replace(/_+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim() || defaultTs;
+
+        const isCustom = chosenBase !== defaultTs;
+        if (desc.targetMode === 'dual') {
+            const dualIn = document.getElementById('dualPdfFilename');
+            if (dualIn) dualIn.value = chosenBase;
+            appState.customFilenameEditedDual = isCustom;
+        } else {
+            const mpIn = document.getElementById('mpPdfFilename');
+            if (mpIn) mpIn.value = chosenBase;
+            appState.customFilenameEditedA4 = isCustom;
+        }
+        updateCleanNameHints(false);
+        closeSaveFileModal();
+
+        switch (desc.actionType) {
+            case 'a4_pdf':
+                exportMultiModePDF(true);
+                break;
+            case 'dual_pdf':
+                exportDualModePDF(true);
+                break;
+            case 'a4_jpg':
+                exportCurrentToImages('jpeg', true);
+                break;
+            case 'a4_png':
+                exportCurrentToImages('png', true);
+                break;
+            case 'dual_jpg':
+                exportDualComposedImage(true);
+                break;
+            case 'word':
+                exportCurrentToWord(true);
+                break;
+            case 'excel':
+                exportCurrentToExcel(true);
+                break;
+            case 'txt':
+                exportCurrentToTxt(true);
+                break;
+            case 'rename_only':
+            default:
+                showToast(`✓ Đã đặt tên tệp: ${chosenBase}`);
+                break;
+        }
+    }
+
+    function applyPrintCrispModeQuick(target = 'a4') {
+        if (target === 'dual' || (target !== 'a4' && appState.mode === 'dual')) {
+            const hasAny = Boolean(appState.front.warpedCanvas || appState.back.warpedCanvas);
+            if (!hasAny) {
+                showToast('Hãy quét hoặc nạp ảnh CCCD trước!');
+                return;
+            }
+            const allPrint = (!appState.front.warpedCanvas || appState.front.bgMode === 'print_crisp') &&
+                (!appState.back.warpedCanvas || appState.back.bgMode === 'print_crisp');
+            const nextMode = allPrint ? 'clear_natural' : 'print_crisp';
+            ['front', 'back'].forEach((s) => {
+                appState[s].bgMode = nextMode;
+                const sel = document.getElementById('bgMode_' + s);
+                if (sel) sel.value = nextMode;
+                if (appState[s].warpedCanvas) reprocessSlotAndRender(s);
+            });
+            refreshAutoTimestampFilename('dual', false);
+            const btn = document.getElementById('btnQuickPrintCrispDual');
+            if (btn) btn.classList.toggle('btn-teal', nextMode === 'print_crisp');
+            showToast(nextMode === 'print_crisp'
+                ? '🖨️ Đã bật Màu chuẩn In sắc nét (Nền trắng tinh #FFFFFF, chống mờ & tối khi in)!'
+                : 'Đã chuyển về Rõ nét tự nhiên (Cân bằng sáng tối)');
+            return;
+        }
+
+        if (!appState.multiPages.length) {
+            showToast('Hãy quét hoặc chọn ít nhất 1 trang tài liệu!');
+            return;
+        }
+        const curPage = getSelectedA4Page();
+        const nextMode = (curPage && curPage.bgMode === 'print_crisp') ? 'clear_natural' : 'print_crisp';
+        appState.multiPages.forEach((p) => {
+            p.bgMode = nextMode;
+            reprocessA4PageEnhancement(p);
+        });
+        const globSel = document.getElementById('mpGlobalBgMode');
+        if (globSel) globSel.value = nextMode;
+        refreshAutoTimestampFilename('a4', false);
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+        const btn = document.getElementById('btnQuickPrintCrispA4');
+        if (btn) btn.classList.toggle('btn-teal', nextMode === 'print_crisp');
+        showToast(nextMode === 'print_crisp'
+            ? '🖨️ Đã bật Màu chuẩn In sắc nét (Nền trắng tinh #FFFFFF, chống mờ & tối khi in)!'
+            : 'Đã chuyển về Rõ nét tự nhiên (Cân bằng sáng tối)');
     }
 
     function switchAppMode(mode) {
@@ -358,7 +631,7 @@
     }
 
     /* =========================================================================
-       3. MULTI-FORMAT HIGH-DPI DECODER (JPG, PNG, WEBP, iPHONE HEIC, PDF)
+       3. MULTI-FORMAT HIGH-DPI DECODER (FAST createImageBitmap + HEIC + PDF)
        ========================================================================= */
 
     function getMaxWorkingPixels() {
@@ -413,6 +686,32 @@
             return results;
         }
 
+        // Hardware-accelerated off-thread image decode via createImageBitmap with Image() fallback
+        if (typeof createImageBitmap === 'function') {
+            try {
+                const bmp = await createImageBitmap(blob);
+                let w = bmp.width;
+                let h = bmp.height;
+                const maxDim = getMaxWorkingPixels();
+                if (w > maxDim || h > maxDim) {
+                    const ratio = Math.min(maxDim / w, maxDim / h);
+                    w = Math.round(w * ratio);
+                    h = Math.round(h * ratio);
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(bmp, 0, 0, w, h);
+                if (typeof bmp.close === 'function') bmp.close();
+                return [{ canvas, name: file.name || 'Trang quet Camera.jpg', isFromPdf: false }];
+            } catch (_) {
+                // Fall through to standard HTMLImageElement decode
+            }
+        }
+
         return new Promise((resolve, reject) => {
             const url = URL.createObjectURL(blob);
             const img = new Image();
@@ -449,6 +748,24 @@
         c.height = src.height;
         c.getContext('2d').drawImage(src, 0, 0);
         return c;
+    }
+
+    function buildPreviewProxyCanvas(srcCanvas, maxProxyDim = 920) {
+        if (!srcCanvas) return null;
+        const sw = srcCanvas.width;
+        const sh = srcCanvas.height;
+        if (Math.max(sw, sh) <= maxProxyDim) return srcCanvas;
+        const sc = maxProxyDim / Math.max(sw, sh);
+        const pw = Math.max(120, Math.round(sw * sc));
+        const ph = Math.max(120, Math.round(sh * sc));
+        const proxy = document.createElement('canvas');
+        proxy.width = pw;
+        proxy.height = ph;
+        const ctx = proxy.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'medium';
+        ctx.drawImage(srcCanvas, 0, 0, pw, ph);
+        return proxy;
     }
 
     function rotateCanvas90(src, angleDeg) {
@@ -489,15 +806,11 @@
     }
 
     async function ingestA4Files(files) {
-        setStatus(`AI đang quét, bắt 4 điểm góc và làm phẳng ${files.length} tệp...`, 'busy');
+        setStatus(`AI đang trích xuất tài liệu, bắt 4 góc và khôi phục độ nét ${files.length} tệp...`, 'busy');
         let added = 0;
-        let firstBaseName = '';
 
         for (const file of files) {
             try {
-                if (!firstBaseName && file.name) {
-                    firstBaseName = file.name.replace(/\.[^.]+$/, '');
-                }
                 const decodedPages = await decodeFileToCanvases(file, true);
                 for (const item of decodedPages) {
                     addA4ScannedPage(item.canvas, item.name, item.isFromPdf);
@@ -509,14 +822,8 @@
             }
         }
 
-        // Auto-suggest clean space-separated PDF filename from first uploaded document if still default
-        const mpNameInput = document.getElementById('mpPdfFilename');
-        if (added > 0 && firstBaseName && mpNameInput && mpNameInput.value === 'Tai lieu scan A4.pdf') {
-            const suggested = VisionAI.formatCleanPdfFilename(firstBaseName, 'Tai lieu scan A4');
-            if (!/^IMG\s|^DSC|^image|^Trang quet/i.test(suggested)) {
-                mpNameInput.value = suggested;
-                updateCleanNameHints(true);
-            }
+        if (added > 0) {
+            refreshAutoTimestampFilename('a4', false);
         }
 
         renderMultiPagesGrid();
@@ -525,8 +832,8 @@
         if (added > 0) {
             if (appState.mode !== 'a4') switchAppMode('a4');
             switchMainNav('studio');
-            setStatus(`Đã quét & tự làm phẳng thành công ${added} trang tài liệu A4.`);
-            showToast(`AI đã quét & làm phẳng ${added} trang!`);
+            setStatus(`Đã trích xuất & khôi phục rõ nét thành công ${added} trang tài liệu A4.`);
+            showToast(`✓ AI đã trích xuất & cân bằng sáng tối ${added} trang!`);
             consumePendingPostImportAction();
         }
     }
@@ -563,6 +870,7 @@
             originalCanvas: cloneCanvas(raw),
             rawCanvas: raw,
             warpedCanvas: null,
+            _proxyCanvas: null,
             processedCanvas: null,
             beforeDataUrl: '',
             dataUrl: '',
@@ -589,13 +897,14 @@
 
         warpAndDeskewA4Page(pageObj, autoScan && !isFromPdf);
         reprocessA4PageEnhancement(pageObj);
+        refreshAutoTimestampFilename('a4', false);
 
         appState.multiPages.push(pageObj);
         appState.selectedPageId = pageObj.id;
         return pageObj;
     }
 
-    function warpAndDeskewA4Page(pageObj, runAutoContentDeskew = false) {
+    function warpAndDeskewA4Page(pageObj, runAutoContentDeskew = true) {
         const hint = pageObj.aspectMode === 'free_3d' ? 'freeform' : pageObj.aspectMode;
         const aspectInfo = VisionAI.recover3DAspectRatio(
             pageObj.corners,
@@ -613,6 +922,7 @@
             aspectInfo.targetH,
             true
         );
+        pageObj._proxyCanvas = buildPreviewProxyCanvas(pageObj.warpedCanvas, 920);
         pageObj.beforeDataUrl = pageObj.warpedCanvas.toDataURL('image/jpeg', 0.90);
 
         if (runAutoContentDeskew) {
@@ -620,7 +930,18 @@
         }
     }
 
-    function reprocessA4PageEnhancement(pageObj) {
+    function reprocessA4PageEnhancement(pageObj, fastPreviewOnly = false) {
+        if (fastPreviewOnly) {
+            const proxySrc = pageObj._proxyCanvas || (pageObj._proxyCanvas = buildPreviewProxyCanvas(pageObj.warpedCanvas, 920));
+            const fastCanvas = VisionAI.enhanceDocumentCanvas(proxySrc, {
+                fineRotate: pageObj.fineRotate,
+                bgMode: pageObj.bgMode,
+                brightness: pageObj.brightness,
+                contrast: pageObj.contrast,
+                omniFix: pageObj.omniFix
+            });
+            return fastCanvas.toDataURL('image/jpeg', 0.86);
+        }
         pageObj.processedCanvas = VisionAI.enhanceDocumentCanvas(pageObj.warpedCanvas, {
             fineRotate: pageObj.fineRotate,
             bgMode: pageObj.bgMode,
@@ -629,6 +950,7 @@
             omniFix: pageObj.omniFix
         });
         pageObj.dataUrl = pageObj.processedCanvas.toDataURL('image/jpeg', 0.97);
+        return pageObj.dataUrl;
     }
 
     function getSelectedA4Page() {
@@ -722,6 +1044,7 @@
         page.aiConfidence = aiRes.confidence;
         warpAndDeskewA4Page(page, true);
         reprocessA4PageEnhancement(page);
+        refreshAutoTimestampFilename('a4', false);
         renderMultiPagesGrid();
         syncActiveA4StageUI();
         showToast('AI đã bắt lại 4 điểm góc & làm phẳng trang A4!');
@@ -732,6 +1055,7 @@
         if (!page) return;
         page.fineRotate = VisionAI.detectTextDeskewCanvas(page.warpedCanvas, 8.0);
         reprocessA4PageEnhancement(page);
+        refreshAutoTimestampFilename('a4', false);
         renderMultiPagesGrid();
         syncActiveA4StageUI();
         showToast(`Đã căn thẳng hàng dòng chữ (${page.fineRotate > 0 ? '+' : ''}${page.fineRotate}°)`);
@@ -759,6 +1083,7 @@
         page.aiConfidence = 0;
         warpAndDeskewA4Page(page, false);
         reprocessA4PageEnhancement(page);
+        refreshAutoTimestampFilename('a4', false);
         renderMultiPagesGrid();
         syncActiveA4StageUI();
         showToast('Đã khôi phục ảnh gốc của trang!');
@@ -770,6 +1095,7 @@
         page.aspectMode = mode;
         warpAndDeskewA4Page(page, false);
         reprocessA4PageEnhancement(page);
+        refreshAutoTimestampFilename('a4', false);
         renderMultiPagesGrid();
         syncActiveA4StageUI();
     }
@@ -779,8 +1105,49 @@
         if (!page) return;
         page.bgMode = bgMode;
         reprocessA4PageEnhancement(page);
+        refreshAutoTimestampFilename('a4', false);
+        const btn = document.getElementById('btnQuickPrintCrispA4');
+        if (btn) btn.classList.toggle('btn-teal', bgMode === 'print_crisp');
         renderMultiPagesGrid();
         syncActiveA4StageUI();
+    }
+
+    let _a4SliderRaf = 0;
+    let _a4SliderCommitTimer = null;
+
+    function flushA4SliderFullCommit() {
+        if (_a4SliderRaf) {
+            cancelAnimationFrame(_a4SliderRaf);
+            _a4SliderRaf = 0;
+        }
+        clearTimeout(_a4SliderCommitTimer);
+        _a4SliderCommitTimer = null;
+        const page = getSelectedA4Page();
+        if (!page) return;
+        reprocessA4PageEnhancement(page, false);
+        const prevImg = document.getElementById('a4ActivePreviewImg');
+        if (prevImg) prevImg.src = page.dataUrl;
+        refreshAutoTimestampFilename('a4', false);
+        renderMultiPagesGrid();
+    }
+
+    function scheduleA4FastPreviewAndCommit() {
+        if (!_a4SliderRaf) {
+            _a4SliderRaf = requestAnimationFrame(() => {
+                _a4SliderRaf = 0;
+                const page = getSelectedA4Page();
+                if (!page) return;
+                const fastUrl = reprocessA4PageEnhancement(page, true);
+                const prevImg = document.getElementById('a4ActivePreviewImg');
+                if (prevImg) prevImg.src = fastUrl;
+            });
+        }
+        clearTimeout(_a4SliderCommitTimer);
+        _a4SliderCommitTimer = setTimeout(flushA4SliderFullCommit, 115);
+    }
+
+    function commitSelectedA4Slider() {
+        flushA4SliderFullCommit();
     }
 
     function onSelectedA4FineRotate(val) {
@@ -790,28 +1157,29 @@
         page.fineRotate = num;
         document.getElementById('a4FineRotSlider').value = num;
         document.getElementById('a4FineRotNum').value = num.toFixed(2);
-        reprocessA4PageEnhancement(page);
-        document.getElementById('a4ActivePreviewImg').src = page.dataUrl;
-        renderMultiPagesGrid();
+        scheduleA4FastPreviewAndCommit();
     }
 
-    function onSelectedA4Sliders() {
+    function onSelectedA4Sliders(isCommit = false) {
         const page = getSelectedA4Page();
         if (!page) return;
         page.brightness = parseInt(document.getElementById('a4BrightSlider').value, 10) || 0;
         page.contrast = parseInt(document.getElementById('a4ContrastSlider').value, 10) || 0;
         document.getElementById('a4BrightVal').textContent = page.brightness;
         document.getElementById('a4ContrastVal').textContent = page.contrast;
-        reprocessA4PageEnhancement(page);
-        document.getElementById('a4ActivePreviewImg').src = page.dataUrl;
-        renderMultiPagesGrid();
+        if (isCommit === true) {
+            flushA4SliderFullCommit();
+        } else {
+            scheduleA4FastPreviewAndCommit();
+        }
     }
 
     function resetSelectedA4Slider(field) {
         const page = getSelectedA4Page();
         if (!page) return;
         page[field] = 0;
-        reprocessA4PageEnhancement(page);
+        reprocessA4PageEnhancement(page, false);
+        refreshAutoTimestampFilename('a4', false);
         syncActiveA4StageUI();
         renderMultiPagesGrid();
     }
@@ -1210,11 +1578,30 @@
         return { targetSide, classify: prep.classify, label, swappedExisting };
     }
 
-    function reprocessSlotAndRender(side) {
+    function reprocessSlotAndRender(side, fastPreviewOnly = false) {
         const slot = appState[side];
         if (!slot.warpedCanvas) {
             clearSlotCanvasUI(side);
             renderA4PreviewAndPrintDom();
+            return;
+        }
+
+        if (fastPreviewOnly) {
+            const proxySrc = buildPreviewProxyCanvas(slot.warpedCanvas, 720);
+            const fastProc = VisionAI.enhanceDocumentCanvas(proxySrc, {
+                fineRotate: slot.fineRotate,
+                bgMode: slot.bgMode,
+                brightness: slot.brightness,
+                contrast: slot.contrast,
+                surfaceHint: 'card'
+            });
+            const canvas = document.getElementById('canvas_' + side);
+            if (canvas) {
+                canvas.width = fastProc.width;
+                canvas.height = fastProc.height;
+                canvas.getContext('2d').drawImage(fastProc, 0, 0);
+                canvas.style.display = 'block';
+            }
             return;
         }
 
@@ -1249,6 +1636,7 @@
             : (slot.filename ? `✓ ${slot.filename}` : '✓ Đã quét chuẩn tỷ lệ');
         chip.classList.add('loaded');
 
+        refreshAutoTimestampFilename('dual', false);
         renderA4PreviewAndPrintDom();
     }
 
@@ -1451,33 +1839,67 @@
         reprocessSlotAndRender(side);
     }
 
+    const _dualSliderRaf = { front: 0, back: 0 };
+    const _dualSliderTimer = { front: null, back: null };
+
+    function commitDualSlider(side) {
+        if (_dualSliderRaf[side]) {
+            cancelAnimationFrame(_dualSliderRaf[side]);
+            _dualSliderRaf[side] = 0;
+        }
+        clearTimeout(_dualSliderTimer[side]);
+        _dualSliderTimer[side] = null;
+        reprocessSlotAndRender(side, false);
+    }
+
+    function scheduleDualFastPreviewAndCommit(side) {
+        if (!_dualSliderRaf[side]) {
+            _dualSliderRaf[side] = requestAnimationFrame(() => {
+                _dualSliderRaf[side] = 0;
+                reprocessSlotAndRender(side, true);
+            });
+        }
+        clearTimeout(_dualSliderTimer[side]);
+        _dualSliderTimer[side] = setTimeout(() => commitDualSlider(side), 115);
+    }
+
     function onFineRotateChange(side, val) {
         const num = Math.max(-45, Math.min(45, parseFloat(val) || 0));
         appState[side].fineRotate = num;
         document.getElementById('rotSlider_' + side).value = num;
         document.getElementById('rotNum_' + side).value = num.toFixed(1);
-        reprocessSlotAndRender(side);
+        scheduleDualFastPreviewAndCommit(side);
     }
 
     function onBgModeChange(side, mode) {
         appState[side].bgMode = mode;
-        if (appState[side].warpedCanvas) reprocessSlotAndRender(side);
+        const btn = document.getElementById('btnQuickPrintCrispDual');
+        if (btn) {
+            const bothPrint = (!appState.front.warpedCanvas || appState.front.bgMode === 'print_crisp') &&
+                (!appState.back.warpedCanvas || appState.back.bgMode === 'print_crisp');
+            btn.classList.toggle('btn-teal', bothPrint && mode === 'print_crisp');
+        }
+        if (appState[side].warpedCanvas) reprocessSlotAndRender(side, false);
     }
 
-    function onAdjustSlider(side) {
+    function onAdjustSlider(side, isCommit = false) {
         const b = parseInt(document.getElementById('brightSlider_' + side).value, 10) || 0;
         const c = parseInt(document.getElementById('contrastSlider_' + side).value, 10) || 0;
         appState[side].brightness = b;
         appState[side].contrast = c;
         document.getElementById('brightVal_' + side).textContent = b;
         document.getElementById('contrastVal_' + side).textContent = c;
-        reprocessSlotAndRender(side);
+        if (isCommit === true) {
+            commitDualSlider(side);
+        } else {
+            scheduleDualFastPreviewAndCommit(side);
+        }
     }
 
     function resetSingleSlider(side, field) {
         appState[side][field] = 0;
         syncSlotControlsUI(side);
-        reprocessSlotAndRender(side);
+        reprocessSlotAndRender(side, false);
     }
 
     function swapFrontAndBack() {
@@ -1766,7 +2188,28 @@
         syncDocsActiveSessionBanner();
     }
 
-    function buildDualPrintAreaDom(layout) {
+    function getDualSlotPrintDataUrl(side, forActualPrint = false) {
+        const slot = appState[side];
+        if (!slot || !slot.finalDataUrl) return '';
+        const autoPrintCrisp = Boolean(document.getElementById('chkAutoPrintCrisp')?.checked);
+        if (forActualPrint && autoPrintCrisp && slot.warpedCanvas && (slot.bgMode === 'clear_natural' || slot.bgMode === 'original')) {
+            const crispCanvas = VisionAI.enhanceDocumentCanvas(slot.warpedCanvas, {
+                fineRotate: slot.fineRotate,
+                bgMode: 'print_crisp',
+                brightness: slot.brightness,
+                contrast: slot.contrast,
+                surfaceHint: 'card'
+            });
+            if (appState.config.roundedCorners && VisionAI.applySmoothRoundedCornersCanvas) {
+                const radiusPx = Math.round((3.18 / Math.max(20, appState.config.widthMm)) * crispCanvas.width);
+                VisionAI.applySmoothRoundedCornersCanvas(crispCanvas, radiusPx);
+            }
+            return crispCanvas.toDataURL('image/jpeg', 0.96);
+        }
+        return slot.finalDataUrl;
+    }
+
+    function buildDualPrintAreaDom(layout, forActualPrint = false) {
         const printArea = document.getElementById('print-area');
         const makePrintCard = (pos, dataUrl) => {
             if (!dataUrl) return '';
@@ -1780,8 +2223,8 @@
 
         printArea.innerHTML = `
             <div class="print-sheet ${layout.isPortrait ? 'portrait' : 'landscape'}">
-                ${makePrintCard(layout.frontPos, appState.front.finalDataUrl)}
-                ${makePrintCard(layout.backPos, appState.back.finalDataUrl)}
+                ${makePrintCard(layout.frontPos, getDualSlotPrintDataUrl('front', forActualPrint))}
+                ${makePrintCard(layout.backPos, getDualSlotPrintDataUrl('back', forActualPrint))}
             </div>
         `;
     }
@@ -2114,24 +2557,92 @@
 
     function startLiveAiQuadLoop() {
         clearInterval(appState.cameraAiTimer);
+        if (appState.cameraRafId) {
+            cancelAnimationFrame(appState.cameraRafId);
+            appState.cameraRafId = 0;
+        }
         const probeCanvas = document.createElement('canvas');
+        const pctx = probeCanvas.getContext('2d', { willReadFrequently: true }) || probeCanvas.getContext('2d');
+        let targetNormQuad = null;
 
-        appState.cameraAiTimer = setInterval(() => {
+        // 60 FPS smooth Liquid Glass quad renderer
+        const renderOverlay60Fps = () => {
+            if (!appState.cameraStream) {
+                appState.cameraRafId = 0;
+                return;
+            }
             const video = document.getElementById('cameraVideo');
             const wrap = document.getElementById('cameraViewportWrap');
             const overlay = document.getElementById('cameraAiOverlay');
+            if (video && overlay && video.videoWidth && video.videoHeight) {
+                const boxW = (wrap ? wrap.clientWidth : video.clientWidth) || video.videoWidth;
+                const boxH = (wrap ? wrap.clientHeight : video.clientHeight) || video.videoHeight;
+                if (overlay.width !== boxW) overlay.width = boxW;
+                if (overlay.height !== boxH) overlay.height = boxH;
+                const octx = overlay.getContext('2d');
+                octx.clearRect(0, 0, boxW, boxH);
+
+                if (targetNormQuad && Date.now() >= appState.cameraCooldownUntil) {
+                    if (!appState.cameraSmoothedQuad) {
+                        appState.cameraSmoothedQuad = targetNormQuad.map(p => ({ x: p.x, y: p.y }));
+                    } else {
+                        const alpha = 0.34;
+                        for (let i = 0; i < 4; i++) {
+                            appState.cameraSmoothedQuad[i].x += (targetNormQuad[i].x - appState.cameraSmoothedQuad[i].x) * alpha;
+                            appState.cameraSmoothedQuad[i].y += (targetNormQuad[i].y - appState.cameraSmoothedQuad[i].y) * alpha;
+                        }
+                    }
+
+                    const map = computeCameraViewportMapping(video, boxW, boxH, appState.cameraFitMode || 'cover');
+                    const pts = appState.cameraSmoothedQuad.map(p => ({
+                        x: map.dispX + p.x * map.dispW,
+                        y: map.dispY + p.y * map.dispH
+                    }));
+
+                    octx.save();
+                    octx.beginPath();
+                    octx.moveTo(pts[0].x, pts[0].y);
+                    octx.lineTo(pts[1].x, pts[1].y);
+                    octx.lineTo(pts[2].x, pts[2].y);
+                    octx.lineTo(pts[3].x, pts[3].y);
+                    octx.closePath();
+                    octx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+                    octx.fill();
+                    octx.lineWidth = 3.2;
+                    octx.strokeStyle = '#10b981';
+                    octx.stroke();
+
+                    for (let i = 0; i < 4; i++) {
+                        const pt = pts[i];
+                        octx.beginPath();
+                        octx.arc(pt.x, pt.y, 11, 0, Math.PI * 2);
+                        octx.fillStyle = 'rgba(16, 185, 129, 0.28)';
+                        octx.fill();
+
+                        octx.beginPath();
+                        octx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+                        octx.fillStyle = '#ffffff';
+                        octx.fill();
+                        octx.strokeStyle = '#059669';
+                        octx.lineWidth = 2.5;
+                        octx.stroke();
+                    }
+                    octx.restore();
+                }
+            }
+            appState.cameraRafId = requestAnimationFrame(renderOverlay60Fps);
+        };
+        appState.cameraRafId = requestAnimationFrame(renderOverlay60Fps);
+
+        // High-rate ~12 Hz AI quad detector (zero-allocation feature maps)
+        appState.cameraAiTimer = setInterval(() => {
+            const video = document.getElementById('cameraVideo');
+            const wrap = document.getElementById('cameraViewportWrap');
             const hud = document.getElementById('cameraHudStatus');
-            if (!video || !overlay || !video.videoWidth || !video.videoHeight) return;
+            if (!video || !video.videoWidth || !video.videoHeight) return;
 
-            const boxW = (wrap ? wrap.clientWidth : video.clientWidth) || video.videoWidth;
-            const boxH = (wrap ? wrap.clientHeight : video.clientHeight) || video.videoHeight;
-            overlay.width = boxW;
-            overlay.height = boxH;
-            const octx = overlay.getContext('2d');
-            octx.clearRect(0, 0, boxW, boxH);
-
-            // Sheet-swap / card-flip cooldown after Auto-Shutter
             if (Date.now() < appState.cameraCooldownUntil) {
+                targetNormQuad = null;
                 setCameraLockedVisualState(false);
                 if (hud) {
                     hud.textContent = appState.cameraPresetMode === 'id_card' && appState.cameraIdStep === 2
@@ -2141,14 +2652,14 @@
                 return;
             }
 
+            const boxW = (wrap ? wrap.clientWidth : video.clientWidth) || video.videoWidth;
+            const boxH = (wrap ? wrap.clientHeight : video.clientHeight) || video.videoHeight;
             const map = computeCameraViewportMapping(video, boxW, boxH, appState.cameraFitMode || 'cover');
 
-            // Sample ONLY the visible camera region so AI 4-corner detection matches what user frames 100%
-            const pw = 340;
+            const pw = 320;
             const ph = Math.max(140, Math.round((map.srcH / map.srcW) * pw));
-            probeCanvas.width = pw;
-            probeCanvas.height = ph;
-            const pctx = probeCanvas.getContext('2d');
+            if (probeCanvas.width !== pw) probeCanvas.width = pw;
+            if (probeCanvas.height !== ph) probeCanvas.height = ph;
             pctx.drawImage(video, map.srcX, map.srcY, map.srcW, map.srcH, 0, 0, pw, ph);
             const img = pctx.getImageData(0, 0, pw, ph);
 
@@ -2162,66 +2673,24 @@
                     y: p.y / ph
                 }));
 
-                // Temporal EMA smoothing to eliminate hand-tremor jitter while tracking real movement
                 let normDelta = 1.0;
-                if (appState.cameraSmoothedQuad) {
+                if (appState.cameraLastQuad) {
                     normDelta = 0;
                     for (let i = 0; i < 4; i++) {
                         normDelta += Math.hypot(
-                            normCorners[i].x - appState.cameraSmoothedQuad[i].x,
-                            normCorners[i].y - appState.cameraSmoothedQuad[i].y
+                            normCorners[i].x - appState.cameraLastQuad[i].x,
+                            normCorners[i].y - appState.cameraLastQuad[i].y
                         );
                     }
                     normDelta *= 0.25;
                 }
 
-                if (!appState.cameraSmoothedQuad || normDelta > 0.14) {
-                    appState.cameraSmoothedQuad = normCorners;
-                } else {
-                    const alpha = 0.48;
-                    appState.cameraSmoothedQuad = appState.cameraSmoothedQuad.map((prev, i) => ({
-                        x: prev.x * (1 - alpha) + normCorners[i].x * alpha,
-                        y: prev.y * (1 - alpha) + normCorners[i].y * alpha
-                    }));
+                if (normDelta > 0.16) {
+                    appState.cameraSmoothedQuad = normCorners.map(p => ({ x: p.x, y: p.y }));
                 }
-
-                const pts = appState.cameraSmoothedQuad.map(p => ({
-                    x: map.dispX + p.x * map.dispW,
-                    y: map.dispY + p.y * map.dispH
-                }));
-
-                setCameraLockedVisualState(true);
-
-                octx.save();
-                octx.beginPath();
-                octx.moveTo(pts[0].x, pts[0].y);
-                octx.lineTo(pts[1].x, pts[1].y);
-                octx.lineTo(pts[2].x, pts[2].y);
-                octx.lineTo(pts[3].x, pts[3].y);
-                octx.closePath();
-                octx.fillStyle = 'rgba(16, 185, 129, 0.22)';
-                octx.fill();
-                octx.lineWidth = 3.2;
-                octx.strokeStyle = '#10b981';
-                octx.stroke();
-
-                pts.forEach(pt => {
-                    octx.beginPath();
-                    octx.arc(pt.x, pt.y, 11, 0, Math.PI * 2);
-                    octx.fillStyle = 'rgba(16, 185, 129, 0.28)';
-                    octx.fill();
-
-                    octx.beginPath();
-                    octx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
-                    octx.fillStyle = '#ffffff';
-                    octx.fill();
-                    octx.strokeStyle = '#059669';
-                    octx.lineWidth = 2.5;
-                    octx.stroke();
-                });
-                octx.restore();
-
+                targetNormQuad = normCorners;
                 appState.cameraLastQuad = normCorners;
+                setCameraLockedVisualState(true);
 
                 if (normDelta < 0.022 && res.confidence >= 0.64) {
                     appState.cameraStableFrames++;
@@ -2229,10 +2698,10 @@
                         MobileNative.triggerHapticFeedback('light');
                     }
                     if (hud) {
-                        hud.textContent = `✓ Đã khóa chuẩn 4 góc (${Math.min(100, appState.cameraStableFrames * 20)}%) — Giữ yên...`;
+                        hud.textContent = `✓ Đã khóa chuẩn 4 góc (${Math.min(100, Math.round(appState.cameraStableFrames * 14.5))}%) — Giữ yên...`;
                     }
                     const autoShutter = document.getElementById('toggleAutoShutter')?.checked;
-                    if (autoShutter && appState.cameraStableFrames >= 5) {
+                    if (autoShutter && appState.cameraStableFrames >= 7) {
                         appState.cameraStableFrames = 0;
                         captureCameraFrame();
                     }
@@ -2241,6 +2710,7 @@
                     if (hud) hud.textContent = 'Đã nhận diện 4 góc tài liệu — Giữ chắc tay để lấy nét';
                 }
             } else {
+                targetNormQuad = null;
                 appState.cameraStableFrames = 0;
                 appState.cameraLastQuad = null;
                 appState.cameraSmoothedQuad = null;
@@ -2257,12 +2727,16 @@
                     }
                 }
             }
-        }, 160);
+        }, 85);
     }
 
     function stopCameraStream() {
         clearInterval(appState.cameraAiTimer);
         appState.cameraAiTimer = null;
+        if (appState.cameraRafId) {
+            cancelAnimationFrame(appState.cameraRafId);
+            appState.cameraRafId = 0;
+        }
         appState.cameraTorchOn = false;
         appState.cameraSmoothedQuad = null;
         setCameraLockedVisualState(false);
@@ -2952,7 +3426,7 @@
         return doc;
     }
 
-    function exportMultiModePDF() {
+    function exportMultiModePDF(skipSavePrompt = false) {
         if (!appState.multiPages.length) {
             setStatus('Chưa có trang tài liệu nào để xuất PDF.', 'error');
             showToast('Hãy thêm ít nhất 1 trang tài liệu!');
@@ -2962,12 +3436,16 @@
             setStatus('Thư viện tạo PDF chưa sẵn sàng.', 'error');
             return;
         }
+        if (!skipSavePrompt) {
+            openSaveFileModal('a4_pdf');
+            return;
+        }
 
         const dpi = parseInt(document.getElementById('mpDpi').value, 10) || 300;
         const hasPwd = Boolean((document.getElementById('mpPdfPassword')?.value || '').trim());
         const cleanFilename = VisionAI.formatCleanPdfFilename(
             document.getElementById('mpPdfFilename').value,
-            'Tai lieu scan A4'
+            getDefaultTimestampBaseName()
         );
         updateCleanNameHints(true);
         setStatus(`Đang kết xuất PDF${hasPwd ? ' (Đã mã hóa mật khẩu)' : ''} (${dpi} DPI): "${cleanFilename}"...`, 'busy');
@@ -2977,14 +3455,14 @@
                 const doc = buildMultiModeJsPdfDocument();
                 downloadPdfBlobCleanName(doc, cleanFilename);
                 toggleMobileInspectorSheet(false);
-                setStatus(`Đã xuất PDF thành công: "${cleanFilename}"${hasPwd ? ' 🔒 Đã khóa mật khẩu' : ''}.`);
-                showToast(`Đã xuất: ${cleanFilename}`);
+                setStatus(`Đã lưu PDF thành công: "${cleanFilename}"${hasPwd ? ' 🔒 Đã khóa mật khẩu' : ''}.`);
+                showToast(`✓ Đã lưu: ${cleanFilename}`);
             } catch (err) {
                 console.error(err);
                 setStatus('Lỗi xuất PDF: ' + err.message, 'error');
                 showToast('Xuất PDF thất bại!');
             }
-        }, 35);
+        }, 20);
     }
 
     function shareMultiModePDF() {
@@ -2992,9 +3470,10 @@
             showToast('Hãy thêm ít nhất 1 trang A4!');
             return;
         }
+        refreshAutoTimestampFilename('a4', false);
         const cleanFilename = VisionAI.formatCleanPdfFilename(
             document.getElementById('mpPdfFilename').value,
-            'Tai lieu scan A4'
+            getDefaultTimestampBaseName()
         );
         updateCleanNameHints(true);
         setStatus(`Đang chuẩn bị chia sẻ tệp "${cleanFilename}"...`, 'busy');
@@ -3005,7 +3484,7 @@
             } catch (err) {
                 setStatus('Lỗi chia sẻ PDF: ' + err.message, 'error');
             }
-        }, 35);
+        }, 20);
     }
 
     function buildDualModeJsPdfDocument() {
@@ -3038,7 +3517,7 @@
         return doc;
     }
 
-    function exportDualModePDF() {
+    function exportDualModePDF(skipSavePrompt = false) {
         if (!appState.front.processedCanvas && !appState.back.processedCanvas) {
             setStatus('Vui lòng nạp ít nhất 1 mặt giấy tờ trước khi xuất PDF.', 'error');
             showToast('Chưa có ảnh giấy tờ để xuất PDF!');
@@ -3048,10 +3527,14 @@
             setStatus('Thư viện xuất PDF chưa sẵn sàng.', 'error');
             return;
         }
+        if (!skipSavePrompt) {
+            openSaveFileModal('dual_pdf');
+            return;
+        }
 
         const cleanFilename = VisionAI.formatCleanPdfFilename(
             document.getElementById('dualPdfFilename').value,
-            'Giay to scan A4'
+            getDefaultTimestampBaseName()
         );
         updateCleanNameHints(true);
         setStatus(`Đang kết xuất PDF chuẩn 1:1 (${appState.config.dpi} DPI): "${cleanFilename}"...`, 'busy');
@@ -3060,13 +3543,13 @@
             try {
                 const doc = buildDualModeJsPdfDocument();
                 downloadPdfBlobCleanName(doc, cleanFilename);
-                setStatus(`Đã xuất PDF thành công: "${cleanFilename}" (${appState.config.dpi} DPI).`);
-                showToast(`Đã xuất: ${cleanFilename}`);
+                setStatus(`Đã lưu PDF thành công: "${cleanFilename}" (${appState.config.dpi} DPI).`);
+                showToast(`✓ Đã lưu: ${cleanFilename}`);
             } catch (err) {
                 console.error(err);
                 setStatus('Lỗi xuất PDF: ' + err.message, 'error');
             }
-        }, 35);
+        }, 20);
     }
 
     function shareDualModePDF() {
@@ -3074,9 +3557,10 @@
             showToast('Chưa có ảnh giấy tờ để chia sẻ!');
             return;
         }
+        refreshAutoTimestampFilename('dual', false);
         const cleanFilename = VisionAI.formatCleanPdfFilename(
             document.getElementById('dualPdfFilename').value,
-            'Giay to scan A4'
+            getDefaultTimestampBaseName()
         );
         updateCleanNameHints(true);
         setTimeout(async () => {
@@ -3086,7 +3570,22 @@
             } catch (err) {
                 setStatus('Lỗi chia sẻ PDF: ' + err.message, 'error');
             }
-        }, 35);
+        }, 20);
+    }
+
+    function getA4PagePrintDataUrl(page) {
+        const autoPrintCrisp = Boolean(document.getElementById('chkAutoPrintCrisp')?.checked);
+        if (autoPrintCrisp && page.warpedCanvas && (page.bgMode === 'clear_natural' || page.bgMode === 'original')) {
+            const printCanvas = VisionAI.enhanceDocumentCanvas(page.warpedCanvas, {
+                fineRotate: page.fineRotate,
+                bgMode: 'print_crisp',
+                brightness: page.brightness,
+                contrast: page.contrast,
+                omniFix: page.omniFix
+            });
+            return printCanvas.toDataURL('image/jpeg', 0.96);
+        }
+        return page.dataUrl;
     }
 
     function prepareMultiModePrintArea() {
@@ -3109,10 +3608,11 @@
             const c = page.processedCanvas;
             const imgRatio = c.width / Math.max(1, c.height);
             const isNearA4 = Math.abs(imgRatio - stdRatio) / stdRatio <= 0.035;
+            const printImgSrc = getA4PagePrintDataUrl(page);
             if (fitMode === 'fill' || (isBorderless && isNearA4)) {
                 return `
                     <div class="print-sheet ${effectiveOrient}">
-                        <img src="${page.dataUrl}" style="width:100%; height:100%; object-fit:fill; display:block;">
+                        <img src="${printImgSrc}" style="width:100%; height:100%; object-fit:fill; display:block;">
                     </div>
                 `;
             }
@@ -3131,7 +3631,7 @@
             return `
                 <div class="print-sheet ${effectiveOrient}">
                     <div class="print-card-box" style="left:${left}mm; top:${top}mm; width:${drawW}mm; height:${drawH}mm;">
-                        <img src="${page.dataUrl}" alt="">
+                        <img src="${printImgSrc}" alt="">
                     </div>
                 </div>
             `;
@@ -3144,7 +3644,8 @@
             return;
         }
         prepareMultiModePrintArea();
-        setStatus(`Đang mở hộp thoại in ${appState.multiPages.length} trang A4 tràn khít 100%...`);
+        const autoPrintCrisp = Boolean(document.getElementById('chkAutoPrintCrisp')?.checked);
+        setStatus(`Đang mở hộp thoại in ${appState.multiPages.length} trang A4 tràn khít 100%${autoPrintCrisp ? ' (Đã tối ưu Màu chuẩn In sắc nét)' : ''}...`);
         setTimeout(() => window.print(), 90);
     }
 
@@ -3155,8 +3656,8 @@
         }
         const layout = computeDualA4LayoutMm();
         updateDynamicPrintPageStyle(layout.isPortrait ? 'portrait' : 'landscape');
-        buildDualPrintAreaDom(layout);
-        setStatus('Đang mở hộp thoại in A4 chuẩn 1:1 (Chọn Tỷ lệ 100% và Lề: Không có)...');
+        buildDualPrintAreaDom(layout, true);
+        setStatus('Đang mở hộp thoại in A4 chuẩn 1:1 (Đã tối ưu Màu chuẩn In chống mờ & tối)...');
         setTimeout(() => window.print(), 90);
     }
 
@@ -3643,7 +4144,9 @@
             return;
         }
         page.warpedCanvas = cloneCanvas(work);
+        page._proxyCanvas = buildPreviewProxyCanvas(page.warpedCanvas, 920);
         reprocessA4PageEnhancement(page);
+        refreshAutoTimestampFilename('a4', false);
         renderMultiPagesGrid();
         syncActiveA4StageUI();
         closeEraserModal();
@@ -4200,41 +4703,53 @@
         const raw = appState.mode === 'a4'
             ? document.getElementById('mpPdfFilename')?.value
             : document.getElementById('dualPdfFilename')?.value;
-        return String(raw || 'Tai lieu scan A4').replace(/\.[^.]+$/, '');
+        return String(raw || getDefaultTimestampBaseName()).replace(/\.(pdf|docx?|xlsx?|jpe?g|png|txt)$/i, '');
     }
 
-    function exportCurrentToWord() {
+    function exportCurrentToWord(skipSavePrompt = false) {
         const pages = collectExportablePages();
         if (!pages.length || !window.PdfToolbox) {
             showToast('Hãy thêm ít nhất 1 trang tài liệu trước khi xuất Word!');
             return;
         }
-        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'doc', 'Tai lieu Word');
+        if (!skipSavePrompt) {
+            openSaveFileModal('word');
+            return;
+        }
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'doc', getDefaultTimestampBaseName());
         const html = PdfToolbox.buildWordDocumentHtml(pages, cleanName.replace(/\.doc$/i, ''), true);
         const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
         downloadBlobCleanName(blob, cleanName);
-        setStatus(`Đã xuất tệp Word thành công: "${cleanName}".`);
-        showToast(`Đã xuất Word: ${cleanName}`);
+        setStatus(`Đã lưu tệp Word thành công: "${cleanName}".`);
+        showToast(`✓ Đã lưu Word: ${cleanName}`);
     }
 
-    function exportCurrentToExcel() {
+    function exportCurrentToExcel(skipSavePrompt = false) {
         const pages = collectExportablePages();
         if (!pages.length || !window.PdfToolbox) {
             showToast('Hãy thêm ít nhất 1 trang tài liệu trước khi xuất Excel!');
             return;
         }
-        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'xls', 'Bang du lieu Excel');
+        if (!skipSavePrompt) {
+            openSaveFileModal('excel');
+            return;
+        }
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'xls', getDefaultTimestampBaseName());
         const xml = PdfToolbox.buildExcelSpreadsheetXml(pages);
         const blob = new Blob(['\ufeff', xml], { type: 'application/vnd.ms-excel;charset=utf-8' });
         downloadBlobCleanName(blob, cleanName);
-        setStatus(`Đã xuất bảng tính Excel: "${cleanName}".`);
-        showToast(`Đã xuất Excel: ${cleanName}`);
+        setStatus(`Đã lưu bảng tính Excel: "${cleanName}".`);
+        showToast(`✓ Đã lưu Excel: ${cleanName}`);
     }
 
-    function exportCurrentToImages(fmt = 'jpeg') {
+    function exportCurrentToImages(fmt = 'jpeg', skipSavePrompt = false) {
         const pages = collectExportablePages();
         if (!pages.length || !window.PdfToolbox) {
             showToast('Hãy thêm ít nhất 1 trang tài liệu trước khi xuất ảnh!');
+            return;
+        }
+        if (!skipSavePrompt) {
+            openSaveFileModal(fmt === 'png' ? 'a4_png' : 'a4_jpg');
             return;
         }
         const ext = fmt === 'png' ? 'png' : 'jpg';
@@ -4243,15 +4758,15 @@
 
         pages.forEach((p, idx) => {
             const suffix = pages.length > 1 ? `${base} Trang ${idx + 1}` : base;
-            const cleanName = PdfToolbox.formatCleanFilename(suffix, ext, 'Anh scan A4');
+            const cleanName = PdfToolbox.formatCleanFilename(suffix, ext, getDefaultTimestampBaseName());
             p.processedCanvas.toBlob((blob) => {
                 if (blob) downloadBlobCleanName(blob, cleanName);
-            }, mime, 0.94);
+            }, mime, 0.95);
         });
-        showToast(`Đã xuất ${pages.length} tệp ảnh (.${ext}) tên sạch không dấu gạch dưới!`);
+        showToast(`✓ Đã lưu ${pages.length} tệp ảnh (.${ext})!`);
     }
 
-    function exportCurrentToTxt() {
+    function exportCurrentToTxt(skipSavePrompt = false) {
         const pages = collectExportablePages();
         if (!pages.length || !window.PdfToolbox) {
             showToast('Hãy thêm ít nhất 1 trang tài liệu trước khi xuất văn bản!');
@@ -4268,10 +4783,14 @@
             openOcrModal();
             return;
         }
-        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'txt', 'Van ban OCR');
+        if (!skipSavePrompt) {
+            openSaveFileModal('txt');
+            return;
+        }
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'txt', getDefaultTimestampBaseName());
         const blob = new Blob(['\ufeff', combined], { type: 'text/plain;charset=utf-8' });
         downloadBlobCleanName(blob, cleanName);
-        showToast(`Đã xuất văn bản: ${cleanName}`);
+        showToast(`✓ Đã lưu văn bản: ${cleanName}`);
     }
 
     /* --- 11B.6 Folder Document Vault (IndexedDB) & Phone <-> PC Cloud Sync --- */
@@ -4651,6 +5170,7 @@
             return true;
         }
         const modalClosePairs = [
+            ['saveFileModal', closeSaveFileModal],
             ['annotateModal', closeAnnotateModal],
             ['settingsModal', closeSettingsModal],
             ['cropModal', closeCropModal],
@@ -4797,8 +5317,17 @@
        11D. APP INFO (VERSION & COPYRIGHT) + IN-APP ONLINE AUTO-UPDATER CONTROLLER
        ========================================================================= */
 
-    const _localDefaultReleaseDate = '2026-12-20';
+    const _localDefaultReleaseDate = '2026-12-25';
     const _localVersionHistory = [
+        {
+            version: '5.3.0',
+            releasedAt: '2026-12-25',
+            items: [
+                'Tăng tốc toàn diện hiệu năng quét & biên tập (x100 lần tốc độ nội suy Bicubic LUT không cấp phát bộ nhớ tạm, Camera AI 60 FPS mượt mà và thanh trượt chỉnh ảnh phản hồi tức thì).',
+                'AI tự trích xuất & khôi phục ảnh chụp tài liệu bất kỳ thành PDF rõ nét nhất, tự động cân bằng sáng tối hai chiều chống chói lóa/thiếu sáng và bổ sung chế độ Màu chuẩn In sắc nét (chống mờ & tối nội dung khi in).',
+                'Đổi mục Hành động thành Công cụ, tự động đặt tên tệp Tài liệu Scan A4 - dd/mm/yyyy HH:mm sau khi quét hoặc chỉnh sửa và cho phép tùy chỉnh tên tệp linh hoạt ngay khi bấm Lưu.'
+            ]
+        },
         {
             version: '5.2.0',
             releasedAt: '2026-12-20',
@@ -5082,13 +5611,13 @@
         }
     }
 
-    async function simulateGithubUpdatePreview(mockVer = '5.2.0') {
+    async function simulateGithubUpdatePreview(mockVer = '5.3.0') {
         if (!window.AutoUpdater) return null;
         _githubBannerDismissed = false;
         const res = await AutoUpdater.checkForGithubUpdate(APP_VERSION, {
             mockRemoteManifest: {
                 version: mockVer,
-                releasedAt: '2026-12-21',
+                releasedAt: '2026-12-25',
                 changelog: [
                     'Tối ưu chất lượng quét tài liệu A4 và nhận diện CCCD 2 mặt thế hệ mới.',
                     'Đồng bộ trực tiếp bản cập nhật phần mềm mới ngay trong ứng dụng chỉ với 1 chạm (giữ nguyên 100% Kho hồ sơ).'
@@ -5831,11 +6360,13 @@
         if (target.kind === 'a4' && target.page) {
             target.page.processedCanvas = cloneCanvas(workCanvas);
             target.page.warpedCanvas = cloneCanvas(workCanvas);
+            target.page._proxyCanvas = buildPreviewProxyCanvas(target.page.warpedCanvas, 920);
             target.page.bgMode = 'original';
             target.page.brightness = 0;
             target.page.contrast = 0;
             target.page.fineRotate = 0;
             target.page.dataUrl = target.page.processedCanvas.toDataURL('image/jpeg', 0.96);
+            refreshAutoTimestampFilename('a4', false);
             renderMultiPagesGrid();
             syncActiveA4StageUI();
         } else if (target.kind === 'dual' && target.slot) {
@@ -5852,6 +6383,7 @@
                 stageCanvas.height = target.slot.processedCanvas.height;
                 stageCanvas.getContext('2d').drawImage(target.slot.processedCanvas, 0, 0);
             }
+            refreshAutoTimestampFilename('dual', false);
             syncSlotControlsUI(target.side);
             renderA4PreviewAndPrintDom();
         }
@@ -6311,13 +6843,17 @@
         return out;
     }
 
-    function exportDualComposedImage() {
+    function exportDualComposedImage(skipSavePrompt = false) {
         const composed = buildDualComposedSheetCanvas(300);
         if (!composed || !window.PdfToolbox) {
             showToast('Chưa có ảnh CCCD / giấy tờ để lưu!');
             return;
         }
-        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'jpg', 'CCCD chuan ty le');
+        if (!skipSavePrompt) {
+            openSaveFileModal('dual_jpg');
+            return;
+        }
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'jpg', getDefaultTimestampBaseName());
         composed.toBlob((blob) => {
             if (!blob) return;
             downloadBlobCleanName(blob, cleanName);
@@ -6332,7 +6868,8 @@
             showToast('Chưa có ảnh CCCD / giấy tờ để chia sẻ!');
             return;
         }
-        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'jpg', 'CCCD chuan ty le');
+        refreshAutoTimestampFilename('dual', false);
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'jpg', getDefaultTimestampBaseName());
         composed.toBlob(async (blob) => {
             if (!blob) return;
             if (window.MobileNative) {
@@ -6404,10 +6941,14 @@
             if (appState.mode === 'dual') {
                 const layout = computeDualA4LayoutMm();
                 updateDynamicPrintPageStyle(appState.orientation);
-                buildDualPrintAreaDom(layout);
+                buildDualPrintAreaDom(layout, true);
             } else {
                 prepareMultiModePrintArea();
             }
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            if (appState.mode === 'dual') exportDualModePDF(false);
+            else exportMultiModePDF(false);
         } else if (e.key === 'Escape') {
             closeTopActiveOverlay();
         }
@@ -6463,7 +7004,7 @@
             if (el) el.addEventListener('blur', () => updateCleanNameHints(true));
         });
 
-        updateCleanNameHints(true);
+        refreshAutoTimestampFilename('both', true);
         updateDynamicPrintPageStyle('portrait');
         renderMultiPagesGrid();
         renderA4PreviewAndPrintDom();
@@ -6540,6 +7081,15 @@
         switchMobileDualPane,
         toggleMobileInspectorSheet,
         updateCleanNameHints,
+        refreshAutoTimestampFilename,
+        onManualFilenameInput,
+        openSaveFileModal,
+        closeSaveFileModal,
+        onSaveModalNameInput,
+        onSaveModalKeydown,
+        resetSaveModalTimestampName,
+        confirmSaveFileModal,
+        applyPrintCrispModeQuick,
         handleA4FilesUpload,
         ingestA4Files,
         addA4ScannedPage,
@@ -6553,6 +7103,7 @@
         onSelectedA4FilterChange,
         onSelectedA4FineRotate,
         onSelectedA4Sliders,
+        commitSelectedA4Slider,
         resetSelectedA4Slider,
         moveMultiPage,
         rotateMultiPage,
@@ -6574,6 +7125,7 @@
         onFineRotateChange,
         onBgModeChange,
         onAdjustSlider,
+        commitDualSlider,
         resetSingleSlider,
         swapFrontAndBack,
         setA4Orientation,

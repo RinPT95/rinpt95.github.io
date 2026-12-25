@@ -3807,6 +3807,81 @@ html[data-screen-tier="compact"] .capsule-center-orb {
 /* ============================================================================
    11. EXACT 1:1 MILLIMETER PRINT ENGINE (@media print)
    ============================================================================ */
+/* v5.3 Post-Scan Timestamped Filename Strip & Save File Modal */
+.post-scan-name-strip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border-radius: 11px;
+    background: var(--lg-fill-well);
+    border: 1px solid var(--lg-border-outer);
+    cursor: pointer;
+    min-width: 0;
+    max-width: 100%;
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.post-scan-name-strip:hover {
+    border-color: var(--accent-blue);
+}
+
+.post-scan-name-tag {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.post-scan-name-val {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+}
+
+.post-scan-name-edit {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(6, 182, 212, 0.12);
+}
+
+.save-modal-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    min-width: 0;
+}
+
+.save-modal-input {
+    flex: 1;
+    min-width: 0;
+    font-size: 13.5px;
+    font-weight: 700;
+}
+
+.save-modal-ext-pill {
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: var(--lg-fill-well);
+    border: 1px solid var(--lg-border-outer);
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--accent-emerald);
+    flex-shrink: 0;
+}
+
 #print-area {
     display: none;
 }
@@ -4089,7 +4164,7 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                 </button>
                 <button id="btnNavActions" class="sr-pillar-btn" role="tab" aria-selected="false" onclick="switchMainNav('actions')">
                     <svg width="15" height="15"><use href="#ico-actions-grid"/></svg>
-                    <span>Hành động</span>
+                    <span>Công cụ</span>
                 </button>
             </div>
 
@@ -4272,7 +4347,7 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                     </button>
                     <button type="button" class="btn btn-sm btn-cyan" onclick="switchMainNav('actions')">
                         <svg width="14" height="14"><use href="#ico-actions-grid"/></svg>
-                        <span>Tất cả Hành động</span>
+                        <span>Tất cả Công cụ</span>
                     </button>
                 </div>
             </div>
@@ -4453,17 +4528,22 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                                 </div>
                             </div>
 
-                            <!-- v5.1 Immediate Post-Scan Action Bar (Always visible right after scanning A4 / Batch / Edit) -->
+                            <!-- v5.3 Immediate Post-Scan Action Bar with Timestamped Filename & Print-Crisp Mode -->
                             <div id="a4PostScanActionBar" class="post-scan-action-card" aria-label="Thao tác lưu, chia sẻ và in tài liệu vừa quét">
                                 <div class="post-scan-head">
                                     <div class="post-scan-status">
                                         <span class="post-scan-dot"></span>
-                                        <span id="a4QuickFileHint">Chuẩn khổ A4 (210 × 297 mm) • Rõ nét tự nhiên</span>
+                                        <span id="a4QuickFileHint">Chuẩn khổ A4 (210 × 297 mm) • Tự cân bằng sáng tối rõ nét</span>
                                     </div>
                                     <button type="button" id="btnMobileOpenPdfOptions" class="btn btn-sm mobile-scan-only" onclick="toggleMobileInspectorSheet(true)">
                                         <svg width="13" height="13"><use href="#ico-sliders"/></svg>
                                         <span>Tùy chọn PDF</span>
                                     </button>
+                                </div>
+                                <div class="post-scan-name-strip" onclick="openSaveFileModal('rename_only')" title="Chạm để chỉnh sửa tên tệp theo sở thích">
+                                    <span class="post-scan-name-tag">📄 Tên lưu:</span>
+                                    <strong id="a4QuickFilenameLabel" class="post-scan-name-val">Tài liệu Scan A4</strong>
+                                    <span class="post-scan-name-edit">✎ Sửa tên</span>
                                 </div>
                                 <div class="post-scan-primary-grid">
                                     <button type="button" id="btnQuickSaveA4Pdf" class="btn btn-emerald post-scan-cta" onclick="exportMultiModePDF()">
@@ -4480,6 +4560,9 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                                     </button>
                                 </div>
                                 <div class="post-scan-secondary-row">
+                                    <button type="button" id="btnQuickPrintCrispA4" class="btn btn-sm" onclick="applyPrintCrispModeQuick('a4')" title="Tối ưu nền trắng tinh &amp; nét chữ đậm sắc để in không bị mờ hay tối nội dung">
+                                        🖨️ Màu chuẩn In
+                                    </button>
                                     <button type="button" id="btnQuickSaveA4Jpg" class="btn btn-sm" onclick="exportCurrentToImages('jpeg')">
                                         🖼️ Lưu Ảnh JPG
                                     </button>
@@ -4509,7 +4592,8 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                                 <div class="control-group">
                                     <span class="control-label">Chất lượng lọc:</span>
                                     <select id="a4PageBgMode" class="input-select" onchange="onSelectedA4FilterChange(this.value)">
-                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Sáng nhẹ)</option>
+                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Cân bằng sáng tối)</option>
+                                        <option value="print_crisp">Chuẩn In sắc nét (Chống mờ &amp; tối)</option>
                                         <option value="white_bg">AI Làm phẳng trắng &amp; Khử bóng</option>
                                         <option value="auto_bright">Màu văn phòng tươi nét</option>
                                         <option value="bw_clean">Scan trắng đen siêu nét</option>
@@ -4520,8 +4604,8 @@ html[data-screen-tier="compact"] .capsule-center-orb {
 
                                 <div class="control-group ml-auto">
                                     <span class="control-label">Góc chữ:</span>
-                                    <input type="range" id="a4FineRotSlider" class="slider" style="width:86px;" min="-15" max="15" step="0.05" value="0" oninput="onSelectedA4FineRotate(this.value)">
-                                    <input type="number" id="a4FineRotNum" class="input-num" style="width:76px;" min="-15" max="15" step="0.05" value="0.00" oninput="onSelectedA4FineRotate(this.value)">
+                                    <input type="range" id="a4FineRotSlider" class="slider" style="width:86px;" min="-15" max="15" step="0.05" value="0" oninput="onSelectedA4FineRotate(this.value)" onchange="commitSelectedA4Slider('rot', this.value)">
+                                    <input type="number" id="a4FineRotNum" class="input-num" style="width:76px;" min="-15" max="15" step="0.05" value="0.00" oninput="onSelectedA4FineRotate(this.value)" onchange="commitSelectedA4Slider('rot', this.value)">
                                     <span class="control-label">°</span>
                                 </div>
                             </div>
@@ -4529,12 +4613,12 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                             <div class="slider-row-grid">
                                 <div class="slider-box">
                                     <span class="control-label">Độ sáng:</span>
-                                    <input type="range" id="a4BrightSlider" class="slider" min="-50" max="50" step="1" value="0" oninput="onSelectedA4Sliders()">
+                                    <input type="range" id="a4BrightSlider" class="slider" min="-50" max="50" step="1" value="0" oninput="onSelectedA4Sliders(false)" onchange="onSelectedA4Sliders(true)">
                                     <span id="a4BrightVal" class="slider-val" title="Nhấp đúp về 0" ondblclick="resetSelectedA4Slider('brightness')">0</span>
                                 </div>
                                 <div class="slider-box">
                                     <span class="control-label">Tương phản:</span>
-                                    <input type="range" id="a4ContrastSlider" class="slider" min="-50" max="50" step="1" value="0" oninput="onSelectedA4Sliders()">
+                                    <input type="range" id="a4ContrastSlider" class="slider" min="-50" max="50" step="1" value="0" oninput="onSelectedA4Sliders(false)" onchange="onSelectedA4Sliders(true)">
                                     <span id="a4ContrastVal" class="slider-val" title="Nhấp đúp về 0" ondblclick="resetSelectedA4Slider('contrast')">0</span>
                                 </div>
                             </div>
@@ -4641,7 +4725,8 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                             <div class="field-row config-full">
                                 <label for="mpGlobalBgMode">Lọc đồng loạt:</label>
                                 <select id="mpGlobalBgMode" class="input-select">
-                                    <option value="clear_natural" selected>Rõ nét tự nhiên (Sáng nhẹ)</option>
+                                    <option value="clear_natural" selected>Rõ nét tự nhiên (Cân bằng sáng tối)</option>
+                                    <option value="print_crisp">Chuẩn In sắc nét (Chống mờ &amp; tối)</option>
                                     <option value="white_bg">AI Làm phẳng trắng &amp; Khử bóng</option>
                                     <option value="auto_bright">Màu văn phòng tươi nét</option>
                                     <option value="bw_clean">Scan trắng đen siêu nét</option>
@@ -4656,14 +4741,21 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                                     Áp dụng chế độ lọc cho toàn bộ trang
                                 </button>
                             </div>
+
+                            <div class="check-options-row config-full">
+                                <label class="checkbox-label" title="Tự động chuyển nền giấy trắng sạch #FFFFFF và tăng độ đậm nét chữ khi bấm In để bản in không bao giờ bị mờ hoặc tối xám">
+                                    <input type="checkbox" id="chkAutoPrintCrisp" checked>
+                                    🖨️ Tự tối ưu màu chuẩn In khi bấm In (chống mờ &amp; tối nội dung)
+                                </label>
+                            </div>
                         </div>
 
                         <div class="field-col" style="padding-top:9px; border-top:1px solid var(--lg-border-outer);">
-                            <label for="mpPdfFilename">Tên tệp xuất ra (Tự bỏ dấu gạch dưới _):</label>
-                            <input type="text" id="mpPdfFilename" class="input-text" value="Tai lieu scan A4.pdf" oninput="updateCleanNameHints()">
+                            <label for="mpPdfFilename">Tên tệp lưu (Tự cập nhật ngày giờ • Sửa tùy ý):</label>
+                            <input type="text" id="mpPdfFilename" class="input-text" value="Tài liệu Scan A4" oninput="onManualFilenameInput('a4')">
                             <div class="clean-filename-hint">
                                 <span>✓ Tệp tải về:</span>
-                                <strong id="mpCleanNamePreview">Tai lieu scan A4.pdf</strong>
+                                <strong id="mpCleanNamePreview">Tài liệu Scan A4.pdf</strong>
                             </div>
                         </div>
 
@@ -4743,6 +4835,12 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                     </div>
                 </div>
 
+                <div class="post-scan-name-strip" onclick="openSaveFileModal('rename_only')" title="Chạm để chỉnh sửa tên tệp theo sở thích">
+                    <span class="post-scan-name-tag">📄 Tên lưu:</span>
+                    <strong id="dualQuickFilenameLabel" class="post-scan-name-val">Tài liệu Scan A4</strong>
+                    <span class="post-scan-name-edit">✎ Sửa tên</span>
+                </div>
+
                 <!-- v5.2 One-Tap CCCD Print & Export Arrangement Selector: Hàng Dọc (Trên • Dưới) vs Hàng Ngang (Trái • Phải) -->
                 <div class="dual-arrange-bar" role="group" aria-label="Tùy chọn xếp CCCD hàng dọc hoặc hàng ngang khi in và xuất">
                     <span class="dual-arrange-label">Xếp CCCD khi in / xuất:</span>
@@ -4772,6 +4870,9 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                 </div>
 
                 <div class="post-scan-secondary-row">
+                    <button type="button" id="btnQuickPrintCrispDual" class="btn btn-sm" onclick="applyPrintCrispModeQuick('dual')" title="Tối ưu nền trắng tinh &amp; nét chữ đậm sắc để in CCCD không bị mờ hay tối nội dung">
+                        🖨️ Màu chuẩn In
+                    </button>
                     <button type="button" id="btnQuickSaveDualJpg" class="btn btn-sm" onclick="exportDualComposedImage()">
                         🖼️ Lưu Ảnh CCCD (.jpg)
                     </button>
@@ -4858,14 +4959,15 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                                     <span class="control-label">Xoay:</span>
                                     <button id="btnRotL_front" class="btn btn-sm" onclick="rotateCard90('front', -90)" disabled>↺ -90°</button>
                                     <button id="btnRotR_front" class="btn btn-sm" onclick="rotateCard90('front', 90)" disabled>↻ +90°</button>
-                                    <input type="range" id="rotSlider_front" class="slider" style="width:85px;" min="-45" max="45" step="0.1" value="0" oninput="onFineRotateChange('front', this.value)" disabled>
-                                    <input type="number" id="rotNum_front" class="input-num" style="width:68px;" min="-45" max="45" step="0.1" value="0.0" oninput="onFineRotateChange('front', this.value)" disabled>
+                                    <input type="range" id="rotSlider_front" class="slider" style="width:85px;" min="-45" max="45" step="0.1" value="0" oninput="onFineRotateChange('front', this.value)" onchange="commitDualSlider('front')" disabled>
+                                    <input type="number" id="rotNum_front" class="input-num" style="width:68px;" min="-45" max="45" step="0.1" value="0.0" oninput="onFineRotateChange('front', this.value)" onchange="commitDualSlider('front')" disabled>
                                     <span class="control-label">°</span>
                                 </div>
                                 <div class="control-group ml-auto">
                                     <span class="control-label">Chất lượng:</span>
                                     <select id="bgMode_front" class="input-select" onchange="onBgModeChange('front', this.value)">
-                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Sáng nhẹ)</option>
+                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Cân bằng sáng tối)</option>
+                                        <option value="print_crisp">Chuẩn In sắc nét (Chống mờ &amp; tối)</option>
                                         <option value="white_bg">AI Phẳng trắng sạch</option>
                                         <option value="auto_bright">Màu văn phòng tươi</option>
                                         <option value="original">Màu gốc</option>
@@ -4878,12 +4980,12 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                             <div class="slider-row-grid">
                                 <div class="slider-box">
                                     <span class="control-label">Sáng:</span>
-                                    <input type="range" id="brightSlider_front" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('front')" disabled>
+                                    <input type="range" id="brightSlider_front" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('front', false)" onchange="onAdjustSlider('front', true)" disabled>
                                     <span id="brightVal_front" class="slider-val" ondblclick="resetSingleSlider('front', 'brightness')">0</span>
                                 </div>
                                 <div class="slider-box">
                                     <span class="control-label">Tương phản:</span>
-                                    <input type="range" id="contrastSlider_front" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('front')" disabled>
+                                    <input type="range" id="contrastSlider_front" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('front', false)" onchange="onAdjustSlider('front', true)" disabled>
                                     <span id="contrastVal_front" class="slider-val" ondblclick="resetSingleSlider('front', 'contrast')">0</span>
                                 </div>
                             </div>
@@ -4941,14 +5043,15 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                                     <span class="control-label">Xoay:</span>
                                     <button id="btnRotL_back" class="btn btn-sm" onclick="rotateCard90('back', -90)" disabled>↺ -90°</button>
                                     <button id="btnRotR_back" class="btn btn-sm" onclick="rotateCard90('back', 90)" disabled>↻ +90°</button>
-                                    <input type="range" id="rotSlider_back" class="slider" style="width:85px;" min="-45" max="45" step="0.1" value="0" oninput="onFineRotateChange('back', this.value)" disabled>
-                                    <input type="number" id="rotNum_back" class="input-num" style="width:68px;" min="-45" max="45" step="0.1" value="0.0" oninput="onFineRotateChange('back', this.value)" disabled>
+                                    <input type="range" id="rotSlider_back" class="slider" style="width:85px;" min="-45" max="45" step="0.1" value="0" oninput="onFineRotateChange('back', this.value)" onchange="commitDualSlider('back')" disabled>
+                                    <input type="number" id="rotNum_back" class="input-num" style="width:68px;" min="-45" max="45" step="0.1" value="0.0" oninput="onFineRotateChange('back', this.value)" onchange="commitDualSlider('back')" disabled>
                                     <span class="control-label">°</span>
                                 </div>
                                 <div class="control-group ml-auto">
                                     <span class="control-label">Chất lượng:</span>
                                     <select id="bgMode_back" class="input-select" onchange="onBgModeChange('back', this.value)">
-                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Sáng nhẹ)</option>
+                                        <option value="clear_natural" selected>Rõ nét tự nhiên (Cân bằng sáng tối)</option>
+                                        <option value="print_crisp">Chuẩn In sắc nét (Chống mờ &amp; tối)</option>
                                         <option value="white_bg">AI Phẳng trắng sạch</option>
                                         <option value="auto_bright">Màu văn phòng tươi</option>
                                         <option value="original">Màu gốc</option>
@@ -4961,12 +5064,12 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                             <div class="slider-row-grid">
                                 <div class="slider-box">
                                     <span class="control-label">Sáng:</span>
-                                    <input type="range" id="brightSlider_back" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('back')" disabled>
+                                    <input type="range" id="brightSlider_back" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('back', false)" onchange="onAdjustSlider('back', true)" disabled>
                                     <span id="brightVal_back" class="slider-val" ondblclick="resetSingleSlider('back', 'brightness')">0</span>
                                 </div>
                                 <div class="slider-box">
                                     <span class="control-label">Tương phản:</span>
-                                    <input type="range" id="contrastSlider_back" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('back')" disabled>
+                                    <input type="range" id="contrastSlider_back" class="slider" min="-50" max="50" step="1" value="0" oninput="onAdjustSlider('back', false)" onchange="onAdjustSlider('back', true)" disabled>
                                     <span id="contrastVal_back" class="slider-val" ondblclick="resetSingleSlider('back', 'contrast')">0</span>
                                 </div>
                             </div>
@@ -5092,11 +5195,11 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                             </div>
 
                             <div class="field-col" style="padding-top:10px; border-top:1px solid var(--lg-border-outer);">
-                                <label for="dualPdfFilename">Tên tệp PDF xuất ra (Không dấu gạch dưới _):</label>
-                                <input type="text" id="dualPdfFilename" class="input-text" value="Giay to scan A4.pdf" oninput="updateCleanNameHints()">
+                                <label for="dualPdfFilename">Tên tệp lưu (Tự cập nhật ngày giờ • Sửa tùy ý):</label>
+                                <input type="text" id="dualPdfFilename" class="input-text" value="Tài liệu Scan A4" oninput="onManualFilenameInput('dual')">
                                 <div class="clean-filename-hint">
                                     <span>✓ Tệp tải về:</span>
-                                    <strong id="dualCleanNamePreview">Giay to scan A4.pdf</strong>
+                                    <strong id="dualCleanNamePreview">Tài liệu Scan A4.pdf</strong>
                                 </div>
                             </div>
 
@@ -5123,17 +5226,17 @@ html[data-screen-tier="compact"] .capsule-center-orb {
         </div>
 
         <!-- ===================================================================
-             PILLAR 3: HÀNH ĐỘNG (3-TAB ACTION CENTER — IMG_5747, 5748, 5749, 5750)
+             PILLAR 3: CÔNG CỤ (3-TAB TOOL CENTER — IMG_5747, 5748, 5749, 5750)
              100% FULL UNLOCKED FEATURES • ZERO PAYWALLS • PRISMATIC LIQUID GLASS
              =================================================================== -->
         <section id="viewActionsHub" class="actions-hub-shell hidden">
             <div class="sr-hero-heading-row">
-                <h2 class="sr-page-big-title">Hành động</h2>
+                <h2 class="sr-page-big-title">Công cụ</h2>
                 <span class="action-full-pill">FULL 100% TÍNH NĂNG</span>
             </div>
 
             <!-- 3-Tab Segmented Capsule: Quét | Biên tập | Chia sẻ -->
-            <div class="sr-actions-tabs" role="tablist" aria-label="Danh mục hành động">
+            <div class="sr-actions-tabs" role="tablist" aria-label="Danh mục công cụ">
                 <button type="button" id="btnActTabScan" class="sr-action-tab-btn active" role="tab" aria-selected="true" onclick="switchActionsHubTab('scan')">Quét</button>
                 <button type="button" id="btnActTabEdit" class="sr-action-tab-btn" role="tab" aria-selected="false" onclick="switchActionsHubTab('edit')">Biên tập</button>
                 <button type="button" id="btnActTabShare" class="sr-action-tab-btn" role="tab" aria-selected="false" onclick="switchActionsHubTab('share')">Chia sẻ</button>
@@ -5400,7 +5503,7 @@ html[data-screen-tier="compact"] .capsule-center-orb {
         </button>
         <button type="button" id="dockWingActions" class="capsule-dock-wing" onclick="switchMainNav('actions')">
             <svg width="20" height="20"><use href="#ico-actions-grid"/></svg>
-            <span>Hành động</span>
+            <span>Công cụ</span>
         </button>
     </nav>
 
@@ -6040,7 +6143,7 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                                 Quét &amp; Ghép Tài Liệu A4 Rõ Nét, Ghép 2 Mặt CCCD &amp; Hộ Chiếu, Biên Tập Toàn Năng, OCR 41 Ngôn Ngữ &amp; PDF Offline
                             </div>
                         </div>
-                        <span id="aboutVersionBadge" class="status-chip loaded" style="font-size:12.5px; font-weight:800;">Phiên bản 5.2.0</span>
+                        <span id="aboutVersionBadge" class="status-chip loaded" style="font-size:12.5px; font-weight:800;">Phiên bản 5.3.0</span>
                     </div>
                     <div class="app-about-copyright" id="aboutCopyrightText">
                         <strong>Bản quyền:</strong> Copyright © Tiến Phạm — Ban QLDA ĐTXD công trình Nông Nghiệp — Thành Phố Đồng Nai.
@@ -6050,12 +6153,12 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                 <div class="update-version-strip">
                     <div class="update-ver-box">
                         <span class="update-ver-label">Phiên bản hiện tại</span>
-                        <strong id="updCurrentVerText" class="update-ver-num">5.2.0</strong>
+                        <strong id="updCurrentVerText" class="update-ver-num">5.3.0</strong>
                     </div>
                     <div style="font-size:18px; font-weight:800; color:var(--text-muted);">→</div>
                     <div class="update-ver-box">
                         <span class="update-ver-label">Phiên bản mới nhất</span>
-                        <strong id="updLatestVerText" class="update-ver-num" style="color:var(--accent-emerald);">5.2.0</strong>
+                        <strong id="updLatestVerText" class="update-ver-num" style="color:var(--accent-emerald);">5.3.0</strong>
                     </div>
                     <span id="updStatusBadge" class="status-chip loaded ml-auto">Đang là bản mới nhất</span>
                 </div>
@@ -6067,7 +6170,7 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                 <div class="crop-preview-box" style="display:flex; flex-direction:column; gap:8px;">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
                         <strong style="font-size:12.8px; color:var(--text-primary);">Lịch sử cập nhật phần mềm (Tất cả phiên bản):</strong>
-                        <span id="updReleaseDateText" style="font-size:11.5px; color:var(--text-muted); font-weight:600;">2026-12-20</span>
+                        <span id="updReleaseDateText" style="font-size:11.5px; color:var(--text-muted); font-weight:600;">2026-12-25</span>
                     </div>
                     <div id="updChangelogList" class="version-history-timeline"></div>
                 </div>
@@ -6366,6 +6469,47 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                 <svg width="17" height="17"><use href="#ico-fingerprint"/></svg>
                 <span>Mở bằng Face ID / Vân tay</span>
             </button>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+         10G. MODAL: ĐẶT TÊN & LƯU TỆP (TÀI LIỆU SCAN A4 - dd/mm/yyyy HH:mm)
+         ======================================================================= -->
+    <div id="saveFileModal" class="modal-backdrop no-print hidden">
+        <div class="modal-dialog" style="max-width:520px;">
+            <div class="modal-header">
+                <div>
+                    <h3 id="saveFileModalTitle">Đặt Tên &amp; Lưu Tệp</h3>
+                    <p id="saveFileModalSubtitle">Tự động gán ngày giờ quét/chỉnh sửa — Bạn có thể đổi tên theo sở thích trước khi lưu</p>
+                </div>
+                <button class="btn btn-icon-only" onclick="closeSaveFileModal()" aria-label="Đóng">✕</button>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+                <div class="field-col">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                        <label for="saveModalFilenameInput" style="font-weight:700;">Tên tệp lưu về thiết bị:</label>
+                        <button type="button" id="btnResetSaveTimestamp" class="btn btn-sm" onclick="resetSaveModalTimestampName()" title="Đặt lại về Tài liệu Scan A4 - dd/mm/yyyy HH:mm">
+                            🕒 Đặt theo ngày giờ hiện tại
+                        </button>
+                    </div>
+                    <div class="save-modal-input-wrap">
+                        <input type="text" id="saveModalFilenameInput" class="input-text save-modal-input" value="Tài liệu Scan A4" oninput="onSaveModalNameInput()" onkeydown="onSaveModalKeydown(event)" autocomplete="off">
+                        <span id="saveModalExtBadge" class="save-modal-ext-pill">.pdf</span>
+                    </div>
+                    <div class="clean-filename-hint" style="margin-top:4px;">
+                        <span>✓ Tên tệp thực tế:</span>
+                        <strong id="saveModalCleanPreview">Tài liệu Scan A4.pdf</strong>
+                    </div>
+                </div>
+
+                <div class="toolbar-row" style="justify-content:flex-end; gap:8px; padding-top:4px;">
+                    <button type="button" id="btnCancelSaveModal" class="btn" onclick="closeSaveFileModal()">Hủy</button>
+                    <button type="button" id="btnConfirmSaveModal" class="btn btn-emerald" onclick="confirmSaveFileModal()">
+                        <svg width="15" height="15"><use href="#ico-pdf"/></svg>
+                        <span id="btnConfirmSaveModalLabel">✓ Lưu Tệp Ngay</span>
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -6853,19 +6997,20 @@ html[data-screen-tier="compact"] .capsule-center-orb {
         return { data: out, sw, sh };
     }
 
-    // Smooth 3x3 Gaussian blur on L, A, B channels + compute Sobel gradients
+    // Smooth 3x3 Gaussian blur on L, A, B channels + compute Sobel gradients (Zero-Allocation Fast Path)
     function buildVisionFeatureMaps(rgba, sw, sh) {
         const N = sw * sh;
         const L = new Float32Array(N);
         const A = new Float32Array(N);
         const B = new Float32Array(N);
 
-        for (let i = 0; i < N; i++) {
-            const idx = i * 4;
-            const lab = rgbToPerceptualLab(rgba[idx], rgba[idx + 1], rgba[idx + 2]);
-            L[i] = lab[0];
-            A[i] = lab[1];
-            B[i] = lab[2];
+        for (let i = 0, idx = 0; i < N; i++, idx += 4) {
+            const r = rgba[idx];
+            const g = rgba[idx + 1];
+            const b = rgba[idx + 2];
+            L[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+            A[i] = (r - g) * 0.5;
+            B[i] = ((r + g) * 0.5 - b) * 0.5;
         }
 
         // 3x3 separable Gaussian [1, 2, 1] / 4 on L
@@ -6892,18 +7037,21 @@ html[data-screen-tier="compact"] .capsule-center-orb {
         const gyArr = new Float32Array(N);
 
         for (let y = 1; y < sh - 1; y++) {
+            const row = y * sw;
             for (let x = 1; x < sw - 1; x++) {
-                const i = y * sw + x;
-                const gx =
+                const i = row + x;
+                const gx = (
                     -Lblur[i - sw - 1] + Lblur[i - sw + 1] +
                     -2 * Lblur[i - 1]  + 2 * Lblur[i + 1] +
-                    -Lblur[i + sw - 1] + Lblur[i + sw + 1];
-                const gy =
+                    -Lblur[i + sw - 1] + Lblur[i + sw + 1]
+                ) * 0.25;
+                const gy = (
                     -Lblur[i - sw - 1] - 2 * Lblur[i - sw] - Lblur[i - sw + 1] +
-                     Lblur[i + sw - 1] + 2 * Lblur[i + sw] + Lblur[i + sw + 1];
-                gxArr[i] = gx * 0.25;
-                gyArr[i] = gy * 0.25;
-                gradMag[i] = Math.hypot(gxArr[i], gyArr[i]);
+                     Lblur[i + sw - 1] + 2 * Lblur[i + sw] + Lblur[i + sw + 1]
+                ) * 0.25;
+                gxArr[i] = gx;
+                gyArr[i] = gy;
+                gradMag[i] = Math.sqrt(gx * gx + gy * gy);
             }
         }
 
@@ -7576,6 +7724,127 @@ html[data-screen-tier="compact"] .capsule-center-orb {
             }
         }
 
+        // 5. Cue C: Text-Stroke Content Island & Paper-Substrate Flood-Fill (for imported photos on low-contrast or complex backgrounds)
+        if (!bestQuadSmall || bestConf < 0.56) {
+            const CELL = 8;
+            const cw = Math.floor(sw / CELL);
+            const ch = Math.floor(sh / CELL);
+            if (cw >= 8 && ch >= 8) {
+                const cCount = cw * ch;
+                const cellMaxL = new Float32Array(cCount);
+                const cellChroma = new Float32Array(cCount);
+                const cellEdgeMax = new Float32Array(cCount);
+                const isTextCell = new Uint8Array(cCount);
+                const subLs = [];
+                const subCs = [];
+                let totalTextCells = 0;
+                let borderTextCells = 0;
+                let borderTotal = 0;
+
+                for (let cy = 0; cy < ch; cy++) {
+                    const y0 = cy * CELL;
+                    for (let cx = 0; cx < cw; cx++) {
+                        const x0 = cx * CELL;
+                        const ci = cy * cw + cx;
+                        let maxL = 0, minL = 255, sumC = 0, maxG = 0;
+                        for (let dy = 0; dy < CELL; dy++) {
+                            const rOff = (y0 + dy) * sw + x0;
+                            for (let dx = 0; dx < CELL; dx++) {
+                                const p = rOff + dx;
+                                const lv = L[p];
+                                if (lv > maxL) maxL = lv;
+                                if (lv < minL) minL = lv;
+                                sumC += Math.sqrt(A[p] * A[p] + B[p] * B[p]);
+                                if (gradMag[p] > maxG) maxG = gradMag[p];
+                            }
+                        }
+                        const avgC = sumC / (CELL * CELL);
+                        cellMaxL[ci] = maxL;
+                        cellChroma[ci] = avgC;
+                        cellEdgeMax[ci] = maxG;
+
+                        let strokeHits = 0;
+                        if (maxL >= 88 && (maxL - minL) >= 30 && avgC <= (isCardHint ? 42 : 26)) {
+                            for (let dy = 0; dy < CELL; dy++) {
+                                const rOff = (y0 + dy) * sw + x0;
+                                for (let dx = 0; dx < CELL; dx++) {
+                                    const p = rOff + dx;
+                                    if (gradMag[p] > 15 && (maxL - L[p]) > 22) strokeHits++;
+                                }
+                            }
+                        }
+                        const isBorder = (cx === 0 || cy === 0 || cx === cw - 1 || cy === ch - 1);
+                        if (isBorder) borderTotal++;
+                        if (strokeHits >= 4) {
+                            isTextCell[ci] = 1;
+                            totalTextCells++;
+                            if (isBorder) borderTextCells++;
+                            else {
+                                subLs.push(maxL);
+                                subCs.push(avgC);
+                            }
+                        }
+                    }
+                }
+
+                if (totalTextCells >= 8 && subLs.length >= 6 && (borderTextCells / Math.max(1, borderTotal)) < 0.22) {
+                    subLs.sort((a, b) => a - b);
+                    subCs.sort((a, b) => a - b);
+                    const medSubL = subLs[subLs.length >> 1];
+                    const medSubC = subCs[subCs.length >> 1];
+
+                    const visited = new Uint8Array(cCount);
+                    const queue = new Int32Array(cCount);
+                    let qHead = 0, qTail = 0;
+                    for (let ci = 0; ci < cCount; ci++) {
+                        if (isTextCell[ci] && Math.abs(cellMaxL[ci] - medSubL) <= 32) {
+                            visited[ci] = 1;
+                            queue[qTail++] = ci;
+                        }
+                    }
+                    while (qHead < qTail) {
+                        const cur = queue[qHead++];
+                        const cx = cur % cw;
+                        const cy = (cur / cw) | 0;
+                        const nbrs = [
+                            cy > 0 ? cur - cw : -1,
+                            cy < ch - 1 ? cur + cw : -1,
+                            cx > 0 ? cur - 1 : -1,
+                            cx < cw - 1 ? cur + 1 : -1
+                        ];
+                        for (let k = 0; k < 4; k++) {
+                            const nb = nbrs[k];
+                            if (nb < 0 || visited[nb]) continue;
+                            if (
+                                Math.abs(cellMaxL[nb] - medSubL) <= 24 &&
+                                cellChroma[nb] <= medSubC + 14 &&
+                                (isTextCell[nb] || cellEdgeMax[nb] < 38)
+                            ) {
+                                visited[nb] = 1;
+                                queue[qTail++] = nb;
+                            }
+                        }
+                    }
+
+                    const textIslandMask = new Uint8Array(N);
+                    for (let cy = 0; cy < ch; cy++) {
+                        for (let cx = 0; cx < cw; cx++) {
+                            if (!visited[cy * cw + cx]) continue;
+                            const y0 = cy * CELL;
+                            const x0 = cx * CELL;
+                            for (let dy = 0; dy < CELL; dy++) {
+                                const rOff = (y0 + dy) * sw + x0;
+                                for (let dx = 0; dx < CELL; dx++) {
+                                    textIslandMask[rOff + dx] = 1;
+                                }
+                            }
+                        }
+                    }
+                    tryMaskCandidate(textIslandMask);
+                }
+            }
+        }
+
         const scaleX = srcW / sw;
         const scaleY = srcH / sh;
 
@@ -7741,24 +8010,27 @@ html[data-screen-tier="compact"] .capsule-center-orb {
        5. HIGH-PRECISION PERSPECTIVE WARP (CATMULL-ROM BICUBIC & BILINEAR)
        ========================================================================= */
 
-    function cubicWeight(t) {
-        // Catmull-Rom spline weights for t in [0, 1]
-        const t2 = t * t;
-        const t3 = t2 * t;
-        return [
-            -0.5 * t3 + t2 - 0.5 * t,
-             1.5 * t3 - 2.5 * t2 + 1.0,
-            -1.5 * t3 + 2.0 * t2 + 0.5 * t,
-             0.5 * t3 - 0.5 * t2
-        ];
-    }
+    // Precomputed 1024-subdivision Catmull-Rom Bicubic Spline LUT (0 heap allocations per pixel vs ~7.88M arrays/page)
+    const _CATMULL_SUBDIV = 1024;
+    const _CATMULL_LUT = new Float32Array((_CATMULL_SUBDIV + 1) * 4);
+    (function initCatmullLut() {
+        for (let i = 0; i <= _CATMULL_SUBDIV; i++) {
+            const t = i / _CATMULL_SUBDIV;
+            const t2 = t * t;
+            const t3 = t2 * t;
+            const base = i * 4;
+            _CATMULL_LUT[base]     = -0.5 * t3 + t2 - 0.5 * t;
+            _CATMULL_LUT[base + 1] =  1.5 * t3 - 2.5 * t2 + 1.0;
+            _CATMULL_LUT[base + 2] = -1.5 * t3 + 2.0 * t2 + 0.5 * t;
+            _CATMULL_LUT[base + 3] =  0.5 * t3 - 0.5 * t2;
+        }
+    })();
 
     function warpPerspectiveBuffer(srcData, srcW, srcH, corners, outW, outH, useBicubic = true) {
         const dstData = new Uint8ClampedArray(outW * outH * 4);
         const H = computeHomographyDstToSrc(outW, outH, corners);
 
         if (!H) {
-            // Identity nearest-neighbor fallback
             for (let y = 0; y < outH; y++) {
                 const sy = Math.min(srcH - 1, Math.floor((y / outH) * srcH));
                 for (let x = 0; x < outW; x++) {
@@ -7775,47 +8047,83 @@ html[data-screen-tier="compact"] .capsule-center-orb {
         }
 
         const [h0, h1, h2, h3, h4, h5, h6, h7] = H;
+        const srcW4 = srcW * 4;
+        const maxBicubicX = srcW - 2;
+        const maxBicubicY = srcH - 2;
+        const maxBilinearX = srcW - 1;
+        const maxBilinearY = srcH - 1;
+        const lut = _CATMULL_LUT;
+        const isAffine = Math.abs(h6) < 1e-11;
 
         for (let y = 0; y < outH; y++) {
-            const h1y_h2 = h1 * y + h2;
-            const h4y_h5 = h4 * y + h5;
-            const h7y_1  = h7 * y + 1;
+            let numX = h1 * y + h2;
+            let numY = h4 * y + h5;
+            let den  = h7 * y + 1;
+            const invDenAffine = isAffine ? (1 / den) : 0;
+            let dstIdx = y * outW * 4;
 
-            for (let x = 0; x < outW; x++) {
-                const denom = h6 * x + h7y_1;
-                const sx = (h0 * x + h1y_h2) / denom;
-                const sy = (h3 * x + h4y_h5) / denom;
-                const dstIdx = (y * outW + x) * 4;
+            for (let x = 0; x < outW; x++, dstIdx += 4, numX += h0, numY += h3, den += h6) {
+                const invD = isAffine ? invDenAffine : (1 / den);
+                const sx = numX * invD;
+                const sy = numY * invD;
 
-                if (useBicubic && sx >= 1 && sy >= 1 && sx < srcW - 2 && sy < srcH - 2) {
+                if (useBicubic && sx >= 1 && sy >= 1 && sx < maxBicubicX && sy < maxBicubicY) {
                     const x0 = sx | 0;
                     const y0 = sy | 0;
-                    const wx = cubicWeight(sx - x0);
-                    const wy = cubicWeight(sy - y0);
+                    const lx = (((sx - x0) * _CATMULL_SUBDIV + 0.5) | 0) * 4;
+                    const ly = (((sy - y0) * _CATMULL_SUBDIV + 0.5) | 0) * 4;
 
-                    let r = 0, g = 0, b = 0;
-                    for (let m = -1; m <= 2; m++) {
-                        const wyVal = wy[m + 1];
-                        const rowBase = (y0 + m) * srcW;
-                        for (let n = -1; n <= 2; n++) {
-                            const w = wyVal * wx[n + 1];
-                            const si = (rowBase + x0 + n) * 4;
-                            r += srcData[si] * w;
-                            g += srcData[si + 1] * w;
-                            b += srcData[si + 2] * w;
-                        }
-                    }
-                    dstData[dstIdx]     = r < 0 ? 0 : (r > 255 ? 255 : r);
-                    dstData[dstIdx + 1] = g < 0 ? 0 : (g > 255 ? 255 : g);
-                    dstData[dstIdx + 2] = b < 0 ? 0 : (b > 255 ? 255 : b);
+                    const wx0 = lut[lx], wx1 = lut[lx + 1], wx2 = lut[lx + 2], wx3 = lut[lx + 3];
+                    const wy0 = lut[ly], wy1 = lut[ly + 1], wy2 = lut[ly + 2], wy3 = lut[ly + 3];
+
+                    let rowPtr = ((y0 - 1) * srcW + (x0 - 1)) * 4;
+
+                    // Unrolled Row 0 (m = -1)
+                    let rRow = srcData[rowPtr] * wx0 + srcData[rowPtr + 4] * wx1 + srcData[rowPtr + 8] * wx2 + srcData[rowPtr + 12] * wx3;
+                    let gRow = srcData[rowPtr + 1] * wx0 + srcData[rowPtr + 5] * wx1 + srcData[rowPtr + 9] * wx2 + srcData[rowPtr + 13] * wx3;
+                    let bRow = srcData[rowPtr + 2] * wx0 + srcData[rowPtr + 6] * wx1 + srcData[rowPtr + 10] * wx2 + srcData[rowPtr + 14] * wx3;
+                    let r = rRow * wy0;
+                    let g = gRow * wy0;
+                    let b = bRow * wy0;
+
+                    // Unrolled Row 1 (m = 0)
+                    rowPtr += srcW4;
+                    rRow = srcData[rowPtr] * wx0 + srcData[rowPtr + 4] * wx1 + srcData[rowPtr + 8] * wx2 + srcData[rowPtr + 12] * wx3;
+                    gRow = srcData[rowPtr + 1] * wx0 + srcData[rowPtr + 5] * wx1 + srcData[rowPtr + 9] * wx2 + srcData[rowPtr + 13] * wx3;
+                    bRow = srcData[rowPtr + 2] * wx0 + srcData[rowPtr + 6] * wx1 + srcData[rowPtr + 10] * wx2 + srcData[rowPtr + 14] * wx3;
+                    r += rRow * wy1;
+                    g += gRow * wy1;
+                    b += bRow * wy1;
+
+                    // Unrolled Row 2 (m = 1)
+                    rowPtr += srcW4;
+                    rRow = srcData[rowPtr] * wx0 + srcData[rowPtr + 4] * wx1 + srcData[rowPtr + 8] * wx2 + srcData[rowPtr + 12] * wx3;
+                    gRow = srcData[rowPtr + 1] * wx0 + srcData[rowPtr + 5] * wx1 + srcData[rowPtr + 9] * wx2 + srcData[rowPtr + 13] * wx3;
+                    bRow = srcData[rowPtr + 2] * wx0 + srcData[rowPtr + 6] * wx1 + srcData[rowPtr + 10] * wx2 + srcData[rowPtr + 14] * wx3;
+                    r += rRow * wy2;
+                    g += gRow * wy2;
+                    b += bRow * wy2;
+
+                    // Unrolled Row 3 (m = 2)
+                    rowPtr += srcW4;
+                    rRow = srcData[rowPtr] * wx0 + srcData[rowPtr + 4] * wx1 + srcData[rowPtr + 8] * wx2 + srcData[rowPtr + 12] * wx3;
+                    gRow = srcData[rowPtr + 1] * wx0 + srcData[rowPtr + 5] * wx1 + srcData[rowPtr + 9] * wx2 + srcData[rowPtr + 13] * wx3;
+                    bRow = srcData[rowPtr + 2] * wx0 + srcData[rowPtr + 6] * wx1 + srcData[rowPtr + 10] * wx2 + srcData[rowPtr + 14] * wx3;
+                    r += rRow * wy3;
+                    g += gRow * wy3;
+                    b += bRow * wy3;
+
+                    dstData[dstIdx]     = r;
+                    dstData[dstIdx + 1] = g;
+                    dstData[dstIdx + 2] = b;
                     dstData[dstIdx + 3] = 255;
                     continue;
                 }
 
                 // Bilinear boundary / fast preview path
-                if (sx < 0 || sy < 0 || sx >= srcW - 1 || sy >= srcH - 1) {
-                    const cx = Math.max(0, Math.min(srcW - 1, Math.round(sx)));
-                    const cy = Math.max(0, Math.min(srcH - 1, Math.round(sy)));
+                if (sx < 0 || sy < 0 || sx >= maxBilinearX || sy >= maxBilinearY) {
+                    const cx = sx <= 0 ? 0 : (sx >= maxBilinearX ? maxBilinearX : ((sx + 0.5) | 0));
+                    const cy = sy <= 0 ? 0 : (sy >= maxBilinearY ? maxBilinearY : ((sy + 0.5) | 0));
                     const si = (cy * srcW + cx) * 4;
                     dstData[dstIdx]     = srcData[si];
                     dstData[dstIdx + 1] = srcData[si + 1];
@@ -7835,7 +8143,7 @@ html[data-screen-tier="compact"] .capsule-center-orb {
 
                 const i00 = (y0 * srcW + x0) * 4;
                 const i10 = i00 + 4;
-                const i01 = i00 + srcW * 4;
+                const i01 = i00 + srcW4;
                 const i11 = i01 + 4;
 
                 dstData[dstIdx]     = srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
@@ -7945,15 +8253,15 @@ html[data-screen-tier="compact"] .capsule-center-orb {
        7. 2D LOCAL ILLUMINATION FLATTENING & DOCUMENT ENHANCEMENT
        ========================================================================= */
 
-    // Estimates smooth 2D paper background illumination surface (ignores dark text/stamps via block max-percentile + box blur)
+    // Estimates smooth 2D paper background illumination surface (ignores dark text/stamps via block max-percentile + separable box blur)
     function estimate2DIlluminationGrid(rgba, w, h) {
         const block = Math.max(8, Math.round(Math.min(w, h) / 48));
         const gw = Math.max(4, Math.ceil(w / block));
         const gh = Math.max(4, Math.ceil(h / block));
         const grid = new Float32Array(gw * gh);
 
-        // Step 1: 82nd-percentile luminance in each block (captures local paper brightness, rejects dark ink!)
-        const samples = new Uint8Array(256);
+        // Step 1: 84th-percentile luminance in each block (Uint32Array prevents uint8 overflow on large uniform blocks)
+        const samples = new Uint32Array(256);
         for (let gy = 0; gy < gh; gy++) {
             const y0 = gy * block;
             const y1 = Math.min(h, y0 + block);
@@ -7983,7 +8291,7 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                         break;
                     }
                 }
-                grid[gy * gw + gx] = Math.max(95, p84);
+                grid[gy * gw + gx] = Math.max(42, p84);
             }
         }
 
@@ -8004,22 +8312,29 @@ html[data-screen-tier="compact"] .capsule-center-orb {
             }
         }
 
-        // Step 3: Two passes of 5x5 smooth box filter for seamless shadow gradient field
+        // Step 3: Two passes of fast 1D separable 5x5 smooth box filter for seamless shadow gradient field
         let src = dilated;
+        const horiz = new Float32Array(gw * gh);
         for (let pass = 0; pass < 2; pass++) {
+            for (let gy = 0; gy < gh; gy++) {
+                const row = gy * gw;
+                for (let gx = 0; gx < gw; gx++) {
+                    const x0 = gx > 1 ? gx - 2 : 0;
+                    const x1 = gx > 0 ? gx - 1 : 0;
+                    const x3 = gx + 1 < gw ? gx + 1 : gw - 1;
+                    const x4 = gx + 2 < gw ? gx + 2 : gw - 1;
+                    horiz[row + gx] = (src[row + x0] + src[row + x1] + src[row + gx] + src[row + x3] + src[row + x4]) * 0.2;
+                }
+            }
             const dst = new Float32Array(gw * gh);
             for (let gy = 0; gy < gh; gy++) {
+                const y0 = (gy > 1 ? gy - 2 : 0) * gw;
+                const y1 = (gy > 0 ? gy - 1 : 0) * gw;
+                const y2 = gy * gw;
+                const y3 = (gy + 1 < gh ? gy + 1 : gh - 1) * gw;
+                const y4 = (gy + 2 < gh ? gy + 2 : gh - 1) * gw;
                 for (let gx = 0; gx < gw; gx++) {
-                    let sum = 0, cnt = 0;
-                    for (let dy = -2; dy <= 2; dy++) {
-                        const ny = Math.min(gh - 1, Math.max(0, gy + dy));
-                        for (let dx = -2; dx <= 2; dx++) {
-                            const nx = Math.min(gw - 1, Math.max(0, gx + dx));
-                            sum += src[ny * gw + nx];
-                            cnt++;
-                        }
-                    }
-                    dst[gy * gw + gx] = sum / cnt;
+                    dst[y2 + gx] = (horiz[y0 + gx] + horiz[y1 + gx] + horiz[y2 + gx] + horiz[y3 + gx] + horiz[y4 + gx]) * 0.2;
                 }
             }
             src = dst;
@@ -8063,10 +8378,11 @@ html[data-screen-tier="compact"] .capsule-center-orb {
     }
 
     /**
-     * Flattens 2D uneven shadows, enhances document background while keeping text razor-sharp,
+     * Flattens 2D uneven shadows, auto-balances dark/overexposed exposure for optimal readability,
      * preserves red stamps / blue signatures / portraits / SIM chips, and sharpens text strokes.
      * Supports modes:
-     *  - 'clear_natural' (DEFAULT v4.2: gentle natural brightening, zero glare, ink-anchored crisp text)
+     *  - 'clear_natural' (DEFAULT v5.3: 2-way auto exposure readability normalizer, zero glare, crisp deep ink)
+     *  - 'print_crisp' (NEW v5.3: Chuẩn In sắc nét — pure #FFFFFF zero-toner background + anti-fade dark stroke boost + vivid seals)
      *  - 'white_bg' (alias 'magic_flat_white')
      *  - 'auto_bright' ('office_color')
      *  - 'bw_clean' ('bw_sharp')
@@ -8084,6 +8400,7 @@ html[data-screen-tier="compact"] .capsule-center-orb {
         }
 
         const isClearNatural = (rawMode === 'clear_natural' || rawMode === 'natural_sharp');
+        const isPrintCrisp = (rawMode === 'print_crisp' || rawMode === 'print_optimal');
         const isMagicWhite = (rawMode === 'white_bg' || rawMode === 'magic_flat_white');
         const isOfficeColor = (rawMode === 'auto_bright' || rawMode === 'office_color');
         const isBwSharp = (rawMode === 'bw_clean' || rawMode === 'bw_sharp');
@@ -8092,13 +8409,51 @@ html[data-screen-tier="compact"] .capsule-center-orb {
 
         const { grid, gw, gh, block } = estimate2DIlluminationGrid(out, w, h);
 
+        // Fast foreground ink black-point probe (recovers washed-out / hazy / overexposed gray text without affecting crisp scans)
+        let fgDehazePull = 0;
+        if (isClearNatural || isPrintCrisp) {
+            const fgHist = new Uint32Array(256);
+            let fgCount = 0;
+            const totalPx = w * h;
+            const pxStep = Math.max(1, (totalPx / 6500) | 0);
+            for (let p = 0; p < totalPx; p += pxStep) {
+                const py = (p / w) | 0;
+                const px = p - py * w;
+                const gx = Math.min(gw - 1, (px / block) | 0);
+                const gy = Math.min(gh - 1, (py / block) | 0);
+                const cellBg = grid[gy * gw + gx];
+                const idx = p * 4;
+                const lum = (0.299 * out[idx] + 0.587 * out[idx + 1] + 0.114 * out[idx + 2]) | 0;
+                if (lum < cellBg * 0.86) {
+                    fgHist[lum]++;
+                    fgCount++;
+                }
+            }
+            if (fgCount >= 14) {
+                const targetFg = fgCount * 0.15;
+                let accFg = 0;
+                let fgBlackPt = 40;
+                for (let l = 0; l < 256; l++) {
+                    accFg += fgHist[l];
+                    if (accFg >= targetFg) {
+                        fgBlackPt = l;
+                        break;
+                    }
+                }
+                const thresh = isPrintCrisp ? 64 : 76;
+                if (fgBlackPt > thresh) {
+                    fgDehazePull = Math.min(142, (fgBlackPt - (thresh - 8)) * 0.82);
+                }
+            }
+        }
+
         let manualContrast = contrast;
         let manualBright = brightness;
         if (isMagicWhite) manualContrast += 11;
         else if (isOfficeColor) manualContrast += 7;
         else if (isBwSharp) manualContrast += 26;
         else if (isGrayLaser) manualContrast += 14;
-        // Note: isClearNatural intentionally adds +0 global contrast offset so mid-bright paper/card never blows out to glare
+        // Note: isClearNatural & isPrintCrisp control local curve directly so paper never blows out or muddies
 
         const cClamped = Math.max(-85, Math.min(95, manualContrast));
         const cFactor = (259 * (cClamped * 2.1 + 255)) / (255 * (259 - cClamped * 2.1));
@@ -8132,12 +8487,24 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                     const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
                     const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
                     const sat = maxC - minC;
-                    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                    let lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+                    // Dehaze washed-out / overexposed gray foreground text before gain curve
+                    if (fgDehazePull > 0 && lum < localBg * 0.91 && sat < 32) {
+                        const pull = fgDehazePull * (1 - Math.min(1, sat / 32)) * Math.min(1, (localBg * 0.91 - lum) / Math.max(12, localBg * 0.18));
+                        const dehazeScale = localBg / Math.max(36, localBg - pull);
+                        r = Math.max(0, (r - pull) * dehazeScale);
+                        g = Math.max(0, (g - pull) * dehazeScale);
+                        b = Math.max(0, (b - pull) * dehazeScale);
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                    }
 
                     if (isCardSurface) {
-                        // Gentle anti-glare natural tone for plastic ID / CCCD cards (~230)
-                        const safeBg = Math.max(118, localBg);
-                        const paperGain = Math.min(1.15, Math.max(0.99, Math.pow(230 / safeBg, 0.48)));
+                        // Two-way balanced natural tone for plastic ID / CCCD cards (~226..234, lifts dark cards & tames glare)
+                        const safeBg = Math.max(58, localBg);
+                        const cardMaxGain = safeBg < 118 ? (1.15 + Math.min(1.55, ((118 - safeBg) / 60) * 1.55)) : 1.15;
+                        const cardMinGain = safeBg > 238 ? 0.93 : 0.99;
+                        const paperGain = Math.min(cardMaxGain, Math.max(cardMinGain, Math.pow(230 / safeBg, safeBg < 118 ? 0.82 : 0.48)));
                         const inkRatio = lum / safeBg;
                         const inkFloor = 0.86;
                         const t = Math.max(0, Math.min(1, (inkRatio - 0.34) / 0.56));
@@ -8158,9 +8525,20 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                         if (g > rollKnee) g = rollKnee + (g - rollKnee) * 0.38;
                         if (b > rollKnee) b = rollKnee + (b - rollKnee) * 0.38;
                     } else {
-                        // Studio HD A4 Document Mode: uniform 4-corner shadow flattening (~237..242 natural crisp paper, 0% 255 glare)
-                        const safeBg = Math.max(106, localBg);
-                        const paperGain = Math.min(1.62, Math.max(1.0, Math.pow(242 / safeBg, 0.92)));
+                        // Studio HD A4 Document Mode + Two-Way Auto Exposure Normalizer:
+                        // - Normal indoor (145..238): exact verified natural studio curve (~237..242)
+                        // - Dark/underexposed (< 145): dynamic gain lift up to 3.7x so dark photos become bright & crisp
+                        // - Overexposed glare (> 238): gentle < 1.0 tone-down to ~237 comfortable anti-glare paper
+                        const safeBg = Math.max(46, localBg);
+                        let paperGain;
+                        if (safeBg < 145) {
+                            const darkCap = 1.62 + Math.min(2.25, ((145 - safeBg) / 95) * 2.25);
+                            paperGain = Math.min(darkCap, Math.max(1.0, Math.pow(238 / safeBg, 0.94)));
+                        } else if (safeBg > 238) {
+                            paperGain = Math.max(0.92, Math.pow(237 / safeBg, 0.95));
+                        } else {
+                            paperGain = Math.min(1.62, Math.max(1.0, Math.pow(242 / safeBg, 0.92)));
+                        }
                         const inkRatio = lum / safeBg;
 
                         // Deepen dark text & fine math/Vietnamese diacritic strokes while lifting shadowed paper uniformly
@@ -8208,13 +8586,80 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                         if (g > rollKnee) g = rollKnee + (g - rollKnee) * 0.40;
                         if (b > rollKnee) b = rollKnee + (b - rollKnee) * 0.40;
                     }
+                } else if (isPrintCrisp) {
+                    // Dedicated Printer Clarity Mode ("Chuẩn In sắc nét"):
+                    // 1. Pure #FFFFFF paper background (0% gray toner dither / never prints dark or muddy)
+                    // 2. Anti-fade stroke reinforcement (faded gray text & fine 1px diacritics deepen cleanly so prints are never blurry/faint)
+                    // 3. Rich color stamp & blue ballpoint signature preservation
+                    const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+                    const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+                    const sat = maxC - minC;
+                    const safeBg = Math.max(46, localBg);
+                    let lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+                    if (fgDehazePull > 0 && lum < safeBg * 0.90 && sat < 30) {
+                        const pull = fgDehazePull * (1 - Math.min(1, sat / 30)) * Math.min(1, (safeBg * 0.90 - lum) / Math.max(12, safeBg * 0.18));
+                        const dehazeScale = safeBg / Math.max(34, safeBg - pull);
+                        r = Math.max(0, (r - pull) * dehazeScale);
+                        g = Math.max(0, (g - pull) * dehazeScale);
+                        b = Math.max(0, (b - pull) * dehazeScale);
+                        lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                    }
+
+                    const inkRatio = lum / safeBg;
+
+                    if (sat >= 24 && inkRatio < 0.92) {
+                        // Colored stamp or blue signature: lift illumination while keeping strong ink density & vivid chroma
+                        const colorNorm = Math.min(3.2, 236 / safeBg);
+                        r *= colorNorm;
+                        g *= colorNorm;
+                        b *= colorNorm;
+                        const cLum = 0.299 * r + 0.587 * g + 0.114 * b;
+                        const darkAnchor = cLum > 165 ? 0.90 : 0.86;
+                        const targetLum = cLum * darkAnchor;
+                        r = targetLum + (r - cLum) * 1.22;
+                        g = targetLum + (g - cLum) * 1.22;
+                        b = targetLum + (b - cLum) * 1.22;
+                    } else if (inkRatio >= 0.88 && sat < 22) {
+                        // Pure #FFFFFF zero-toner background
+                        r = 255;
+                        g = 255;
+                        b = 255;
+                    } else if (inkRatio >= 0.82 && sat < 24) {
+                        // Smooth anti-aliased edge transition into pure #FFFFFF paper
+                        const t = (inkRatio - 0.82) / 0.06;
+                        const gray = 188 + t * t * (255 - 188);
+                        const wNeutral = 1 - sat / 24;
+                        const baseGain = 255 / safeBg;
+                        r = (r * baseGain) * (1 - wNeutral) + gray * wNeutral;
+                        g = (g * baseGain) * (1 - wNeutral) + gray * wNeutral;
+                        b = (b * baseGain) * (1 - wNeutral) + gray * wNeutral;
+                    } else {
+                        // Foreground text, fine Vietnamese diacritics, math formulas & table lines -> high-density anti-fade ink
+                        let targetGray;
+                        if (inkRatio <= 0.54) {
+                            targetGray = Math.max(0, (inkRatio / 0.54) * 38);
+                        } else {
+                            const t = (inkRatio - 0.54) / 0.28; // 0..1 across 0.54..0.82
+                            targetGray = 38 + Math.pow(t, 1.75) * 150;
+                        }
+                        if (sat <= 12) {
+                            r = g = b = targetGray;
+                        } else {
+                            const wChroma = Math.min(1, (sat - 12) / 14);
+                            const normGain = Math.min(3.2, 240 / safeBg) * 0.82;
+                            r = targetGray * (1 - wChroma) + (r * normGain) * wChroma;
+                            g = targetGray * (1 - wChroma) + (g * normGain) * wChroma;
+                            b = targetGray * (1 - wChroma) + (b * normGain) * wChroma;
+                        }
+                    }
                 } else if (isMagicWhite) {
                     const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
                     const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
                     const sat = maxC - minC;
 
                     // Divide out uneven 2D shadow field!
-                    const gain = 255 / Math.max(96, localBg);
+                    const gain = 255 / Math.max(64, localBg);
                     r *= gain;
                     g *= gain;
                     b *= gain;
@@ -8232,12 +8677,12 @@ html[data-screen-tier="compact"] .capsule-center-orb {
                     }
                 } else if (isOfficeColor) {
                     // Gentle 70% local shadow lift preserving natural paper warmth & photos
-                    const gain = Math.pow(250 / Math.max(105, localBg), 0.72);
+                    const gain = Math.pow(250 / Math.max(72, localBg), 0.78);
                     r *= gain;
                     g *= gain;
                     b *= gain;
                 } else if (isBwSharp || isGrayLaser) {
-                    const gain = 255 / Math.max(92, localBg);
+                    const gain = 255 / Math.max(60, localBg);
                     r *= gain;
                     g *= gain;
                     b *= gain;
@@ -8279,6 +8724,8 @@ html[data-screen-tier="compact"] .capsule-center-orb {
             } else {
                 applyLightUnsharpMask(out, w, h, 0.64, 2.2, 26);
             }
+        } else if (isPrintCrisp) {
+            applyLightUnsharpMask(out, w, h, 0.78, 2.0, 30);
         } else if (isMagicWhite || isOfficeColor || isGrayLaser) {
             applyLightUnsharpMask(out, w, h, 0.30, 3.5, 24);
         }
@@ -8728,16 +9175,36 @@ html[data-screen-tier="compact"] .capsule-center-orb {
        ========================================================================= */
 
     /**
+     * Builds default timestamped filename: "Tài liệu Scan A4 - dd/mm/yyyy HH:mm"
+     */
+    function buildDefaultScanFilename(date = new Date(), prefix = 'Tài liệu Scan A4') {
+        const d = (date instanceof Date && !Number.isNaN(date.getTime())) ? date : new Date();
+        const pad2 = (n) => String(n).padStart(2, '0');
+        const dd = pad2(d.getDate());
+        const mm = pad2(d.getMonth() + 1);
+        const yyyy = d.getFullYear();
+        const hh = pad2(d.getHours());
+        const min = pad2(d.getMinutes());
+        const cleanPrefix = String(prefix || 'Tài liệu Scan A4')
+            .replace(/_+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        return `${cleanPrefix} - ${dd}/${mm}/${yyyy} ${hh}:${min}`;
+    }
+
+    /**
      * Strictly removes ALL underscores (_) and normalizes whitespace to clean single spaces,
-     * removes illegal OS filename characters, and ensures `.pdf` suffix.
+     * preserves dd/mm/yyyy and HH:mm via OS-safe Unicode division slash/ratio, removes illegal path characters, and ensures `.pdf` suffix.
      */
     function formatCleanPdfFilename(rawInput, fallbackBase = 'Tai lieu scan A4') {
         let base = String(rawInput || '').trim();
         if (base.toLowerCase().endsWith('.pdf')) {
             base = base.slice(0, -4);
         }
-        // Replace every underscore '_' (shift gạch) and multiple spaces with a single clean space ' '
+        // Preserve dd/mm/yyyy and HH:mm visually while replacing '_' and illegal path chars with spaces
         base = base
+            .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, '$1\u2215$2\u2215$3')
+            .replace(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/g, (_, h1, m1, s1) => (s1 ? `${h1}\u2236${m1}\u2236${s1}` : `${h1}\u2236${m1}`))
             .replace(/_+/g, ' ')
             .replace(/[\\/:*?"<>|]+/g, ' ')
             .replace(/\s+/g, ' ')
@@ -8746,7 +9213,10 @@ html[data-screen-tier="compact"] .capsule-center-orb {
         if (!base) {
             base = String(fallbackBase || 'Tai lieu scan A4')
                 .replace(/\.pdf$/i, '')
+                .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, '$1\u2215$2\u2215$3')
+                .replace(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/g, (_, h1, m1, s1) => (s1 ? `${h1}\u2236${m1}\u2236${s1}` : `${h1}\u2236${m1}`))
                 .replace(/_+/g, ' ')
+                .replace(/[\\/:*?"<>|]+/g, ' ')
                 .replace(/\s+/g, ' ')
                 .trim();
         }
@@ -9493,6 +9963,7 @@ html[data-screen-tier="compact"] .capsule-center-orb {
         inpaintCanvasBrush,
         classifyCccdSideFromPixels,
         scoreFrontVsBackFromPixels,
+        buildDefaultScanFilename,
         formatCleanPdfFilename,
         detectDocumentQuadCanvas,
         warpPerspectiveCanvas,
@@ -9845,6 +10316,8 @@ html[data-screen-tier="compact"] .capsule-center-orb {
         let base = String(rawInput || '').trim();
         base = base.replace(/\.(pdf|docx?|xlsx?|csv|jpe?g|png|txt|scanrin)(\.json)?$/i, '');
         base = base
+            .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, '$1\u2215$2\u2215$3')
+            .replace(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/g, (_, h1, m1, s1) => (s1 ? `${h1}\u2236${m1}\u2236${s1}` : `${h1}\u2236${m1}`))
             .replace(/_+/g, ' ')
             .replace(/[\\/:*?"<>|]+/g, ' ')
             .replace(/\s+/g, ' ')
@@ -9853,7 +10326,10 @@ html[data-screen-tier="compact"] .capsule-center-orb {
         if (!base) {
             base = String(fallbackBase || 'Tai lieu scan A4')
                 .replace(/\.[a-z0-9]+$/i, '')
+                .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, '$1\u2215$2\u2215$3')
+                .replace(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/g, (_, h1, m1, s1) => (s1 ? `${h1}\u2236${m1}\u2236${s1}` : `${h1}\u2236${m1}`))
                 .replace(/_+/g, ' ')
+                .replace(/[\\/:*?"<>|]+/g, ' ')
                 .replace(/\s+/g, ' ')
                 .trim();
         }
@@ -10761,7 +11237,7 @@ ${worksheets}
         return JSON.stringify({
             format: 'SCANRINPRO_CLOUD_V3',
             app: 'ScannerRin',
-            version: '5.2.0',
+            version: '5.3.0',
             exportedAt: new Date().toISOString(),
             document: payload
         });
@@ -11984,18 +12460,18 @@ ${worksheets}
 </script>
     <script>
 /**
- * ScannerRin v5.2.0 — Main Application Controller (iOS & Android Mobile App + PC Hub Edition)
+ * ScannerRin v5.3.0 — Main Application Controller (iOS & Android Mobile App + PC Hub Edition)
  * [LOCKED & VERIFIED] Prismatic Liquid Glass Mobile Scanner App (APK / iOS) & PC Document Hub Engine
  *
  * Modules:
  * 1. Adaptive Per-Phone Device Detector (Compact/Standard/Large/Tablet Mobile App Shell vs PC Full Studio)
- * 2. 3-Pillar Hub Architecture: Các tài liệu (Docs Hub) | Bàn làm việc (Studio) | Hành động (3-Tab Action Center)
- * 3. Multi-Format High-DPI Offline Decoder (JPG, PNG, WebP, iPhone HEIC/HEIF, Multi-Page PDF, Word/Excel)
- * 4. Smart A4 Document Scanner (Studio HD 2D Illumination Flattening + 100% Borderless 0mm PDF/Print Export)
+ * 2. 3-Pillar Hub Architecture: Các tài liệu (Docs Hub) | Bàn làm việc (Studio) | Công cụ (3-Tab Tool Center)
+ * 3. Multi-Format High-DPI Offline Decoder (createImageBitmap Fast Decode, JPG, PNG, WebP, iPhone HEIC/HEIF, PDF, Word/Excel)
+ * 4. Smart A4 Document Scanner (100x Bicubic LUT + 2-Way Auto Exposure + Print-Crisp Mode + 100% Borderless 0mm PDF/Print)
  * 5. Distortion-Free 2-Sided CCCD / Passport 1:1 Millimeter Composer (Single-Side Smart Pairing + Smooth 3.18mm Rounded Corners + Horizontal/Vertical Layout)
- * 6. Multi-Mode Fullscreen Camera Studio (Passport, Document, 1/2-Sided ID Card, +10 Pages Batch, Extract Text)
+ * 6. 60 FPS Multi-Mode Fullscreen Camera Studio (Passport, Document, 1/2-Sided ID Card, +10 Pages Batch, Extract Text)
  * 7. EditorSuite Annotation & Privacy Studio (Optical Highlighter, Mosaic/Gaussian Blur, Hide/Redact, Text + 400% Zoom)
- * 8. RinPDF 3-Band Smart PDF Compression, Clean Space-Named Multi-Format Exporter (0% '_' underscores)
+ * 8. Timestamped Default Filename (Tài liệu Scan A4 - dd/mm/yyyy HH:mm) + Editable Save Modal (0% '_' underscores)
  * 9. Settings Suite: Salted SHA-256 App Passcode Lock, WebAuthn Biometric Unlock & 30-Day Smart Trash
  */
 (function () {
@@ -12011,7 +12487,7 @@ ${worksheets}
             : 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
 
-    const APP_VERSION = '5.2.0';
+    const APP_VERSION = '5.3.0';
 
     const PRESETS = {
         cccd_exact:     { w: 85.6,  h: 53.98, rounded: true  },
@@ -12119,12 +12595,18 @@ ${worksheets}
         cameraStream: null,
         cameraFacing: 'environment',
         cameraAiTimer: null,
+        cameraRafId: 0,
         cameraStableFrames: 0,
         cameraLastQuad: null,
         cameraSmoothedQuad: null,
         cameraBatchPages: [],
         cameraTorchOn: false,
-        cameraCooldownUntil: 0
+        cameraCooldownUntil: 0,
+
+        // v5.3 Auto-Timestamp Filename & Save Modal State
+        customFilenameEditedA4: false,
+        customFilenameEditedDual: false,
+        saveModalContext: null
     };
 
     window.appState = appState;
@@ -12293,29 +12775,296 @@ ${worksheets}
         window._srpToastTimer = setTimeout(() => el.classList.remove('show'), 2900);
     }
 
+    function getDefaultTimestampBaseName() {
+        return VisionAI.buildDefaultScanFilename
+            ? VisionAI.buildDefaultScanFilename(new Date(), 'Tài liệu Scan A4')
+            : 'Tài liệu Scan A4';
+    }
+
     function updateCleanNameHints(sanitizeInputInPlace = false) {
+        const defaultTs = getDefaultTimestampBaseName();
         const mpIn = document.getElementById('mpPdfFilename');
         const mpPrev = document.getElementById('mpCleanNamePreview');
         if (mpIn && mpPrev) {
-            const cleanMp = VisionAI.formatCleanPdfFilename(mpIn.value, 'Tai lieu scan A4');
+            if (sanitizeInputInPlace && mpIn.value) {
+                mpIn.value = mpIn.value.replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+            }
+            const rawMp = (mpIn.value || '').trim() || defaultTs;
+            const cleanMp = VisionAI.formatCleanPdfFilename(rawMp, defaultTs);
             mpPrev.textContent = cleanMp;
-            if (sanitizeInputInPlace) mpIn.value = cleanMp;
+
+            const dispMp = rawMp.replace(/\.pdf$/i, '').replace(/_+/g, ' ').trim() || defaultTs;
+            const quickLblA4 = document.getElementById('a4QuickFilenameLabel');
+            if (quickLblA4) quickLblA4.textContent = `${dispMp}.pdf`;
+
             const quickHint = document.getElementById('a4QuickFileHint');
             if (quickHint) {
                 const cnt = appState.multiPages.length;
                 quickHint.textContent = cnt > 0
-                    ? `Chuẩn khổ A4 (${cnt} trang) • ${cleanMp}`
-                    : 'Chuẩn khổ A4 (210 × 297 mm) • Rõ nét tự nhiên';
+                    ? `Chuẩn khổ A4 (${cnt} trang) • Tự cân bằng sáng tối rõ nét`
+                    : 'Chuẩn khổ A4 (210 × 297 mm) • Tự cân bằng sáng tối rõ nét';
             }
         }
 
         const dualIn = document.getElementById('dualPdfFilename');
         const dualPrev = document.getElementById('dualCleanNamePreview');
         if (dualIn && dualPrev) {
-            const cleanDual = VisionAI.formatCleanPdfFilename(dualIn.value, 'Giay to scan A4');
+            if (sanitizeInputInPlace && dualIn.value) {
+                dualIn.value = dualIn.value.replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+            }
+            const rawDual = (dualIn.value || '').trim() || defaultTs;
+            const cleanDual = VisionAI.formatCleanPdfFilename(rawDual, defaultTs);
             dualPrev.textContent = cleanDual;
-            if (sanitizeInputInPlace) dualIn.value = cleanDual;
+
+            const dispDual = rawDual.replace(/\.pdf$/i, '').replace(/_+/g, ' ').trim() || defaultTs;
+            const quickLblDual = document.getElementById('dualQuickFilenameLabel');
+            if (quickLblDual) quickLblDual.textContent = `${dispDual}.pdf`;
         }
+    }
+
+    function refreshAutoTimestampFilename(targetMode = 'both', forceReset = false) {
+        const tsName = getDefaultTimestampBaseName();
+        if (targetMode === 'a4' || targetMode === 'both') {
+            if (forceReset) appState.customFilenameEditedA4 = false;
+            if (!appState.customFilenameEditedA4) {
+                const mpIn = document.getElementById('mpPdfFilename');
+                if (mpIn) mpIn.value = tsName;
+            }
+        }
+        if (targetMode === 'dual' || targetMode === 'both') {
+            if (forceReset) appState.customFilenameEditedDual = false;
+            if (!appState.customFilenameEditedDual) {
+                const dualIn = document.getElementById('dualPdfFilename');
+                if (dualIn) dualIn.value = tsName;
+            }
+        }
+        updateCleanNameHints(false);
+        return tsName;
+    }
+
+    function onManualFilenameInput(targetMode = 'a4') {
+        if (targetMode === 'dual') {
+            const val = (document.getElementById('dualPdfFilename')?.value || '').trim();
+            appState.customFilenameEditedDual = Boolean(val);
+        } else {
+            const val = (document.getElementById('mpPdfFilename')?.value || '').trim();
+            appState.customFilenameEditedA4 = Boolean(val);
+        }
+        updateCleanNameHints(false);
+    }
+
+    function getSaveModalDescriptor(actionType) {
+        const isDualContext = actionType === 'dual_pdf' || actionType === 'dual_jpg' ||
+            (actionType === 'rename_only' && appState.mode === 'dual') ||
+            ((actionType === 'word' || actionType === 'excel' || actionType === 'txt') && appState.mode === 'dual' && !appState.multiPages.length);
+
+        const extMap = {
+            a4_pdf: 'pdf',
+            dual_pdf: 'pdf',
+            rename_only: 'pdf',
+            a4_jpg: 'jpg',
+            a4_png: 'png',
+            dual_jpg: 'jpg',
+            word: 'doc',
+            excel: 'xls',
+            txt: 'txt'
+        };
+        const titleMap = {
+            a4_pdf: 'Đặt Tên & Lưu File PDF',
+            dual_pdf: 'Đặt Tên & Lưu File PDF (1:1)',
+            rename_only: 'Chỉnh Sửa Tên Tệp Lưu',
+            a4_jpg: 'Đặt Tên & Lưu Ảnh (.JPG)',
+            a4_png: 'Đặt Tên & Lưu Ảnh (.PNG)',
+            dual_jpg: 'Đặt Tên & Lưu Ảnh CCCD (.JPG)',
+            word: 'Đặt Tên & Lưu Tệp Word (.DOC)',
+            excel: 'Đặt Tên & Lưu Bảng Tính Excel (.XLS)',
+            txt: 'Đặt Tên & Lưu Văn Bản (.TXT)'
+        };
+        return {
+            actionType,
+            targetMode: isDualContext ? 'dual' : 'a4',
+            ext: extMap[actionType] || 'pdf',
+            title: titleMap[actionType] || 'Đặt Tên & Lưu Tệp',
+            btnLabel: actionType === 'rename_only' ? '✓ Cập Nhật Tên Tệp' : '✓ Lưu Tệp Ngay'
+        };
+    }
+
+    function openSaveFileModal(actionType = 'a4_pdf') {
+        const desc = getSaveModalDescriptor(actionType);
+        appState.saveModalContext = desc;
+
+        // Refresh timestamp automatically right before opening if user hasn't locked a custom name
+        refreshAutoTimestampFilename(desc.targetMode, false);
+
+        const srcInput = document.getElementById(desc.targetMode === 'dual' ? 'dualPdfFilename' : 'mpPdfFilename');
+        const rawBase = String(srcInput?.value || getDefaultTimestampBaseName())
+            .replace(/\.(pdf|docx?|xlsx?|jpe?g|png|txt)$/i, '')
+            .replace(/_+/g, ' ')
+            .trim() || getDefaultTimestampBaseName();
+
+        const modal = document.getElementById('saveFileModal');
+        const inp = document.getElementById('saveModalFilenameInput');
+        const extBadge = document.getElementById('saveModalExtBadge');
+        const titleEl = document.getElementById('saveFileModalTitle');
+        const btnLbl = document.getElementById('btnConfirmSaveModalLabel');
+
+        if (titleEl) titleEl.textContent = desc.title;
+        if (extBadge) extBadge.textContent = `.${desc.ext}`;
+        if (btnLbl) btnLbl.textContent = desc.btnLabel;
+        if (inp) inp.value = rawBase;
+        onSaveModalNameInput();
+
+        if (modal) {
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                if (inp) {
+                    inp.focus();
+                    inp.select();
+                }
+            }, 30);
+        }
+    }
+
+    function onSaveModalNameInput() {
+        const desc = appState.saveModalContext || { ext: 'pdf' };
+        const inp = document.getElementById('saveModalFilenameInput');
+        const prev = document.getElementById('saveModalCleanPreview');
+        if (!inp || !prev) return;
+        const fallback = getDefaultTimestampBaseName();
+        const clean = (desc.ext === 'pdf' || !window.PdfToolbox)
+            ? VisionAI.formatCleanPdfFilename(inp.value, fallback)
+            : PdfToolbox.formatCleanFilename(inp.value, desc.ext, fallback);
+        prev.textContent = clean;
+    }
+
+    function onSaveModalKeydown(event) {
+        if (!event) return;
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            confirmSaveFileModal();
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            closeSaveFileModal();
+        }
+    }
+
+    function resetSaveModalTimestampName() {
+        const desc = appState.saveModalContext || { targetMode: appState.mode === 'dual' ? 'dual' : 'a4', ext: 'pdf' };
+        const tsName = refreshAutoTimestampFilename(desc.targetMode, true);
+        const inp = document.getElementById('saveModalFilenameInput');
+        if (inp) {
+            inp.value = tsName;
+            inp.focus();
+            inp.select();
+        }
+        onSaveModalNameInput();
+    }
+
+    function closeSaveFileModal() {
+        document.getElementById('saveFileModal')?.classList.add('hidden');
+        appState.saveModalContext = null;
+    }
+
+    function confirmSaveFileModal() {
+        const desc = appState.saveModalContext || getSaveModalDescriptor(appState.mode === 'dual' ? 'dual_pdf' : 'a4_pdf');
+        const inp = document.getElementById('saveModalFilenameInput');
+        const defaultTs = getDefaultTimestampBaseName();
+        const chosenBase = String(inp?.value || '')
+            .replace(/\.(pdf|docx?|xlsx?|jpe?g|png|txt)$/i, '')
+            .replace(/_+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim() || defaultTs;
+
+        const isCustom = chosenBase !== defaultTs;
+        if (desc.targetMode === 'dual') {
+            const dualIn = document.getElementById('dualPdfFilename');
+            if (dualIn) dualIn.value = chosenBase;
+            appState.customFilenameEditedDual = isCustom;
+        } else {
+            const mpIn = document.getElementById('mpPdfFilename');
+            if (mpIn) mpIn.value = chosenBase;
+            appState.customFilenameEditedA4 = isCustom;
+        }
+        updateCleanNameHints(false);
+        closeSaveFileModal();
+
+        switch (desc.actionType) {
+            case 'a4_pdf':
+                exportMultiModePDF(true);
+                break;
+            case 'dual_pdf':
+                exportDualModePDF(true);
+                break;
+            case 'a4_jpg':
+                exportCurrentToImages('jpeg', true);
+                break;
+            case 'a4_png':
+                exportCurrentToImages('png', true);
+                break;
+            case 'dual_jpg':
+                exportDualComposedImage(true);
+                break;
+            case 'word':
+                exportCurrentToWord(true);
+                break;
+            case 'excel':
+                exportCurrentToExcel(true);
+                break;
+            case 'txt':
+                exportCurrentToTxt(true);
+                break;
+            case 'rename_only':
+            default:
+                showToast(`✓ Đã đặt tên tệp: ${chosenBase}`);
+                break;
+        }
+    }
+
+    function applyPrintCrispModeQuick(target = 'a4') {
+        if (target === 'dual' || (target !== 'a4' && appState.mode === 'dual')) {
+            const hasAny = Boolean(appState.front.warpedCanvas || appState.back.warpedCanvas);
+            if (!hasAny) {
+                showToast('Hãy quét hoặc nạp ảnh CCCD trước!');
+                return;
+            }
+            const allPrint = (!appState.front.warpedCanvas || appState.front.bgMode === 'print_crisp') &&
+                (!appState.back.warpedCanvas || appState.back.bgMode === 'print_crisp');
+            const nextMode = allPrint ? 'clear_natural' : 'print_crisp';
+            ['front', 'back'].forEach((s) => {
+                appState[s].bgMode = nextMode;
+                const sel = document.getElementById('bgMode_' + s);
+                if (sel) sel.value = nextMode;
+                if (appState[s].warpedCanvas) reprocessSlotAndRender(s);
+            });
+            refreshAutoTimestampFilename('dual', false);
+            const btn = document.getElementById('btnQuickPrintCrispDual');
+            if (btn) btn.classList.toggle('btn-teal', nextMode === 'print_crisp');
+            showToast(nextMode === 'print_crisp'
+                ? '🖨️ Đã bật Màu chuẩn In sắc nét (Nền trắng tinh #FFFFFF, chống mờ & tối khi in)!'
+                : 'Đã chuyển về Rõ nét tự nhiên (Cân bằng sáng tối)');
+            return;
+        }
+
+        if (!appState.multiPages.length) {
+            showToast('Hãy quét hoặc chọn ít nhất 1 trang tài liệu!');
+            return;
+        }
+        const curPage = getSelectedA4Page();
+        const nextMode = (curPage && curPage.bgMode === 'print_crisp') ? 'clear_natural' : 'print_crisp';
+        appState.multiPages.forEach((p) => {
+            p.bgMode = nextMode;
+            reprocessA4PageEnhancement(p);
+        });
+        const globSel = document.getElementById('mpGlobalBgMode');
+        if (globSel) globSel.value = nextMode;
+        refreshAutoTimestampFilename('a4', false);
+        renderMultiPagesGrid();
+        syncActiveA4StageUI();
+        const btn = document.getElementById('btnQuickPrintCrispA4');
+        if (btn) btn.classList.toggle('btn-teal', nextMode === 'print_crisp');
+        showToast(nextMode === 'print_crisp'
+            ? '🖨️ Đã bật Màu chuẩn In sắc nét (Nền trắng tinh #FFFFFF, chống mờ & tối khi in)!'
+            : 'Đã chuyển về Rõ nét tự nhiên (Cân bằng sáng tối)');
     }
 
     function switchAppMode(mode) {
@@ -12343,7 +13092,7 @@ ${worksheets}
     }
 
     /* =========================================================================
-       3. MULTI-FORMAT HIGH-DPI DECODER (JPG, PNG, WEBP, iPHONE HEIC, PDF)
+       3. MULTI-FORMAT HIGH-DPI DECODER (FAST createImageBitmap + HEIC + PDF)
        ========================================================================= */
 
     function getMaxWorkingPixels() {
@@ -12398,6 +13147,32 @@ ${worksheets}
             return results;
         }
 
+        // Hardware-accelerated off-thread image decode via createImageBitmap with Image() fallback
+        if (typeof createImageBitmap === 'function') {
+            try {
+                const bmp = await createImageBitmap(blob);
+                let w = bmp.width;
+                let h = bmp.height;
+                const maxDim = getMaxWorkingPixels();
+                if (w > maxDim || h > maxDim) {
+                    const ratio = Math.min(maxDim / w, maxDim / h);
+                    w = Math.round(w * ratio);
+                    h = Math.round(h * ratio);
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(bmp, 0, 0, w, h);
+                if (typeof bmp.close === 'function') bmp.close();
+                return [{ canvas, name: file.name || 'Trang quet Camera.jpg', isFromPdf: false }];
+            } catch (_) {
+                // Fall through to standard HTMLImageElement decode
+            }
+        }
+
         return new Promise((resolve, reject) => {
             const url = URL.createObjectURL(blob);
             const img = new Image();
@@ -12434,6 +13209,24 @@ ${worksheets}
         c.height = src.height;
         c.getContext('2d').drawImage(src, 0, 0);
         return c;
+    }
+
+    function buildPreviewProxyCanvas(srcCanvas, maxProxyDim = 920) {
+        if (!srcCanvas) return null;
+        const sw = srcCanvas.width;
+        const sh = srcCanvas.height;
+        if (Math.max(sw, sh) <= maxProxyDim) return srcCanvas;
+        const sc = maxProxyDim / Math.max(sw, sh);
+        const pw = Math.max(120, Math.round(sw * sc));
+        const ph = Math.max(120, Math.round(sh * sc));
+        const proxy = document.createElement('canvas');
+        proxy.width = pw;
+        proxy.height = ph;
+        const ctx = proxy.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'medium';
+        ctx.drawImage(srcCanvas, 0, 0, pw, ph);
+        return proxy;
     }
 
     function rotateCanvas90(src, angleDeg) {
@@ -12474,15 +13267,11 @@ ${worksheets}
     }
 
     async function ingestA4Files(files) {
-        setStatus(`AI đang quét, bắt 4 điểm góc và làm phẳng ${files.length} tệp...`, 'busy');
+        setStatus(`AI đang trích xuất tài liệu, bắt 4 góc và khôi phục độ nét ${files.length} tệp...`, 'busy');
         let added = 0;
-        let firstBaseName = '';
 
         for (const file of files) {
             try {
-                if (!firstBaseName && file.name) {
-                    firstBaseName = file.name.replace(/\.[^.]+$/, '');
-                }
                 const decodedPages = await decodeFileToCanvases(file, true);
                 for (const item of decodedPages) {
                     addA4ScannedPage(item.canvas, item.name, item.isFromPdf);
@@ -12494,14 +13283,8 @@ ${worksheets}
             }
         }
 
-        // Auto-suggest clean space-separated PDF filename from first uploaded document if still default
-        const mpNameInput = document.getElementById('mpPdfFilename');
-        if (added > 0 && firstBaseName && mpNameInput && mpNameInput.value === 'Tai lieu scan A4.pdf') {
-            const suggested = VisionAI.formatCleanPdfFilename(firstBaseName, 'Tai lieu scan A4');
-            if (!/^IMG\s|^DSC|^image|^Trang quet/i.test(suggested)) {
-                mpNameInput.value = suggested;
-                updateCleanNameHints(true);
-            }
+        if (added > 0) {
+            refreshAutoTimestampFilename('a4', false);
         }
 
         renderMultiPagesGrid();
@@ -12510,8 +13293,8 @@ ${worksheets}
         if (added > 0) {
             if (appState.mode !== 'a4') switchAppMode('a4');
             switchMainNav('studio');
-            setStatus(`Đã quét & tự làm phẳng thành công ${added} trang tài liệu A4.`);
-            showToast(`AI đã quét & làm phẳng ${added} trang!`);
+            setStatus(`Đã trích xuất & khôi phục rõ nét thành công ${added} trang tài liệu A4.`);
+            showToast(`✓ AI đã trích xuất & cân bằng sáng tối ${added} trang!`);
             consumePendingPostImportAction();
         }
     }
@@ -12548,6 +13331,7 @@ ${worksheets}
             originalCanvas: cloneCanvas(raw),
             rawCanvas: raw,
             warpedCanvas: null,
+            _proxyCanvas: null,
             processedCanvas: null,
             beforeDataUrl: '',
             dataUrl: '',
@@ -12574,13 +13358,14 @@ ${worksheets}
 
         warpAndDeskewA4Page(pageObj, autoScan && !isFromPdf);
         reprocessA4PageEnhancement(pageObj);
+        refreshAutoTimestampFilename('a4', false);
 
         appState.multiPages.push(pageObj);
         appState.selectedPageId = pageObj.id;
         return pageObj;
     }
 
-    function warpAndDeskewA4Page(pageObj, runAutoContentDeskew = false) {
+    function warpAndDeskewA4Page(pageObj, runAutoContentDeskew = true) {
         const hint = pageObj.aspectMode === 'free_3d' ? 'freeform' : pageObj.aspectMode;
         const aspectInfo = VisionAI.recover3DAspectRatio(
             pageObj.corners,
@@ -12598,6 +13383,7 @@ ${worksheets}
             aspectInfo.targetH,
             true
         );
+        pageObj._proxyCanvas = buildPreviewProxyCanvas(pageObj.warpedCanvas, 920);
         pageObj.beforeDataUrl = pageObj.warpedCanvas.toDataURL('image/jpeg', 0.90);
 
         if (runAutoContentDeskew) {
@@ -12605,7 +13391,18 @@ ${worksheets}
         }
     }
 
-    function reprocessA4PageEnhancement(pageObj) {
+    function reprocessA4PageEnhancement(pageObj, fastPreviewOnly = false) {
+        if (fastPreviewOnly) {
+            const proxySrc = pageObj._proxyCanvas || (pageObj._proxyCanvas = buildPreviewProxyCanvas(pageObj.warpedCanvas, 920));
+            const fastCanvas = VisionAI.enhanceDocumentCanvas(proxySrc, {
+                fineRotate: pageObj.fineRotate,
+                bgMode: pageObj.bgMode,
+                brightness: pageObj.brightness,
+                contrast: pageObj.contrast,
+                omniFix: pageObj.omniFix
+            });
+            return fastCanvas.toDataURL('image/jpeg', 0.86);
+        }
         pageObj.processedCanvas = VisionAI.enhanceDocumentCanvas(pageObj.warpedCanvas, {
             fineRotate: pageObj.fineRotate,
             bgMode: pageObj.bgMode,
@@ -12614,6 +13411,7 @@ ${worksheets}
             omniFix: pageObj.omniFix
         });
         pageObj.dataUrl = pageObj.processedCanvas.toDataURL('image/jpeg', 0.97);
+        return pageObj.dataUrl;
     }
 
     function getSelectedA4Page() {
@@ -12707,6 +13505,7 @@ ${worksheets}
         page.aiConfidence = aiRes.confidence;
         warpAndDeskewA4Page(page, true);
         reprocessA4PageEnhancement(page);
+        refreshAutoTimestampFilename('a4', false);
         renderMultiPagesGrid();
         syncActiveA4StageUI();
         showToast('AI đã bắt lại 4 điểm góc & làm phẳng trang A4!');
@@ -12717,6 +13516,7 @@ ${worksheets}
         if (!page) return;
         page.fineRotate = VisionAI.detectTextDeskewCanvas(page.warpedCanvas, 8.0);
         reprocessA4PageEnhancement(page);
+        refreshAutoTimestampFilename('a4', false);
         renderMultiPagesGrid();
         syncActiveA4StageUI();
         showToast(`Đã căn thẳng hàng dòng chữ (${page.fineRotate > 0 ? '+' : ''}${page.fineRotate}°)`);
@@ -12744,6 +13544,7 @@ ${worksheets}
         page.aiConfidence = 0;
         warpAndDeskewA4Page(page, false);
         reprocessA4PageEnhancement(page);
+        refreshAutoTimestampFilename('a4', false);
         renderMultiPagesGrid();
         syncActiveA4StageUI();
         showToast('Đã khôi phục ảnh gốc của trang!');
@@ -12755,6 +13556,7 @@ ${worksheets}
         page.aspectMode = mode;
         warpAndDeskewA4Page(page, false);
         reprocessA4PageEnhancement(page);
+        refreshAutoTimestampFilename('a4', false);
         renderMultiPagesGrid();
         syncActiveA4StageUI();
     }
@@ -12764,8 +13566,49 @@ ${worksheets}
         if (!page) return;
         page.bgMode = bgMode;
         reprocessA4PageEnhancement(page);
+        refreshAutoTimestampFilename('a4', false);
+        const btn = document.getElementById('btnQuickPrintCrispA4');
+        if (btn) btn.classList.toggle('btn-teal', bgMode === 'print_crisp');
         renderMultiPagesGrid();
         syncActiveA4StageUI();
+    }
+
+    let _a4SliderRaf = 0;
+    let _a4SliderCommitTimer = null;
+
+    function flushA4SliderFullCommit() {
+        if (_a4SliderRaf) {
+            cancelAnimationFrame(_a4SliderRaf);
+            _a4SliderRaf = 0;
+        }
+        clearTimeout(_a4SliderCommitTimer);
+        _a4SliderCommitTimer = null;
+        const page = getSelectedA4Page();
+        if (!page) return;
+        reprocessA4PageEnhancement(page, false);
+        const prevImg = document.getElementById('a4ActivePreviewImg');
+        if (prevImg) prevImg.src = page.dataUrl;
+        refreshAutoTimestampFilename('a4', false);
+        renderMultiPagesGrid();
+    }
+
+    function scheduleA4FastPreviewAndCommit() {
+        if (!_a4SliderRaf) {
+            _a4SliderRaf = requestAnimationFrame(() => {
+                _a4SliderRaf = 0;
+                const page = getSelectedA4Page();
+                if (!page) return;
+                const fastUrl = reprocessA4PageEnhancement(page, true);
+                const prevImg = document.getElementById('a4ActivePreviewImg');
+                if (prevImg) prevImg.src = fastUrl;
+            });
+        }
+        clearTimeout(_a4SliderCommitTimer);
+        _a4SliderCommitTimer = setTimeout(flushA4SliderFullCommit, 115);
+    }
+
+    function commitSelectedA4Slider() {
+        flushA4SliderFullCommit();
     }
 
     function onSelectedA4FineRotate(val) {
@@ -12775,28 +13618,29 @@ ${worksheets}
         page.fineRotate = num;
         document.getElementById('a4FineRotSlider').value = num;
         document.getElementById('a4FineRotNum').value = num.toFixed(2);
-        reprocessA4PageEnhancement(page);
-        document.getElementById('a4ActivePreviewImg').src = page.dataUrl;
-        renderMultiPagesGrid();
+        scheduleA4FastPreviewAndCommit();
     }
 
-    function onSelectedA4Sliders() {
+    function onSelectedA4Sliders(isCommit = false) {
         const page = getSelectedA4Page();
         if (!page) return;
         page.brightness = parseInt(document.getElementById('a4BrightSlider').value, 10) || 0;
         page.contrast = parseInt(document.getElementById('a4ContrastSlider').value, 10) || 0;
         document.getElementById('a4BrightVal').textContent = page.brightness;
         document.getElementById('a4ContrastVal').textContent = page.contrast;
-        reprocessA4PageEnhancement(page);
-        document.getElementById('a4ActivePreviewImg').src = page.dataUrl;
-        renderMultiPagesGrid();
+        if (isCommit === true) {
+            flushA4SliderFullCommit();
+        } else {
+            scheduleA4FastPreviewAndCommit();
+        }
     }
 
     function resetSelectedA4Slider(field) {
         const page = getSelectedA4Page();
         if (!page) return;
         page[field] = 0;
-        reprocessA4PageEnhancement(page);
+        reprocessA4PageEnhancement(page, false);
+        refreshAutoTimestampFilename('a4', false);
         syncActiveA4StageUI();
         renderMultiPagesGrid();
     }
@@ -13195,11 +14039,30 @@ ${worksheets}
         return { targetSide, classify: prep.classify, label, swappedExisting };
     }
 
-    function reprocessSlotAndRender(side) {
+    function reprocessSlotAndRender(side, fastPreviewOnly = false) {
         const slot = appState[side];
         if (!slot.warpedCanvas) {
             clearSlotCanvasUI(side);
             renderA4PreviewAndPrintDom();
+            return;
+        }
+
+        if (fastPreviewOnly) {
+            const proxySrc = buildPreviewProxyCanvas(slot.warpedCanvas, 720);
+            const fastProc = VisionAI.enhanceDocumentCanvas(proxySrc, {
+                fineRotate: slot.fineRotate,
+                bgMode: slot.bgMode,
+                brightness: slot.brightness,
+                contrast: slot.contrast,
+                surfaceHint: 'card'
+            });
+            const canvas = document.getElementById('canvas_' + side);
+            if (canvas) {
+                canvas.width = fastProc.width;
+                canvas.height = fastProc.height;
+                canvas.getContext('2d').drawImage(fastProc, 0, 0);
+                canvas.style.display = 'block';
+            }
             return;
         }
 
@@ -13234,6 +14097,7 @@ ${worksheets}
             : (slot.filename ? `✓ ${slot.filename}` : '✓ Đã quét chuẩn tỷ lệ');
         chip.classList.add('loaded');
 
+        refreshAutoTimestampFilename('dual', false);
         renderA4PreviewAndPrintDom();
     }
 
@@ -13436,33 +14300,67 @@ ${worksheets}
         reprocessSlotAndRender(side);
     }
 
+    const _dualSliderRaf = { front: 0, back: 0 };
+    const _dualSliderTimer = { front: null, back: null };
+
+    function commitDualSlider(side) {
+        if (_dualSliderRaf[side]) {
+            cancelAnimationFrame(_dualSliderRaf[side]);
+            _dualSliderRaf[side] = 0;
+        }
+        clearTimeout(_dualSliderTimer[side]);
+        _dualSliderTimer[side] = null;
+        reprocessSlotAndRender(side, false);
+    }
+
+    function scheduleDualFastPreviewAndCommit(side) {
+        if (!_dualSliderRaf[side]) {
+            _dualSliderRaf[side] = requestAnimationFrame(() => {
+                _dualSliderRaf[side] = 0;
+                reprocessSlotAndRender(side, true);
+            });
+        }
+        clearTimeout(_dualSliderTimer[side]);
+        _dualSliderTimer[side] = setTimeout(() => commitDualSlider(side), 115);
+    }
+
     function onFineRotateChange(side, val) {
         const num = Math.max(-45, Math.min(45, parseFloat(val) || 0));
         appState[side].fineRotate = num;
         document.getElementById('rotSlider_' + side).value = num;
         document.getElementById('rotNum_' + side).value = num.toFixed(1);
-        reprocessSlotAndRender(side);
+        scheduleDualFastPreviewAndCommit(side);
     }
 
     function onBgModeChange(side, mode) {
         appState[side].bgMode = mode;
-        if (appState[side].warpedCanvas) reprocessSlotAndRender(side);
+        const btn = document.getElementById('btnQuickPrintCrispDual');
+        if (btn) {
+            const bothPrint = (!appState.front.warpedCanvas || appState.front.bgMode === 'print_crisp') &&
+                (!appState.back.warpedCanvas || appState.back.bgMode === 'print_crisp');
+            btn.classList.toggle('btn-teal', bothPrint && mode === 'print_crisp');
+        }
+        if (appState[side].warpedCanvas) reprocessSlotAndRender(side, false);
     }
 
-    function onAdjustSlider(side) {
+    function onAdjustSlider(side, isCommit = false) {
         const b = parseInt(document.getElementById('brightSlider_' + side).value, 10) || 0;
         const c = parseInt(document.getElementById('contrastSlider_' + side).value, 10) || 0;
         appState[side].brightness = b;
         appState[side].contrast = c;
         document.getElementById('brightVal_' + side).textContent = b;
         document.getElementById('contrastVal_' + side).textContent = c;
-        reprocessSlotAndRender(side);
+        if (isCommit === true) {
+            commitDualSlider(side);
+        } else {
+            scheduleDualFastPreviewAndCommit(side);
+        }
     }
 
     function resetSingleSlider(side, field) {
         appState[side][field] = 0;
         syncSlotControlsUI(side);
-        reprocessSlotAndRender(side);
+        reprocessSlotAndRender(side, false);
     }
 
     function swapFrontAndBack() {
@@ -13751,7 +14649,28 @@ ${worksheets}
         syncDocsActiveSessionBanner();
     }
 
-    function buildDualPrintAreaDom(layout) {
+    function getDualSlotPrintDataUrl(side, forActualPrint = false) {
+        const slot = appState[side];
+        if (!slot || !slot.finalDataUrl) return '';
+        const autoPrintCrisp = Boolean(document.getElementById('chkAutoPrintCrisp')?.checked);
+        if (forActualPrint && autoPrintCrisp && slot.warpedCanvas && (slot.bgMode === 'clear_natural' || slot.bgMode === 'original')) {
+            const crispCanvas = VisionAI.enhanceDocumentCanvas(slot.warpedCanvas, {
+                fineRotate: slot.fineRotate,
+                bgMode: 'print_crisp',
+                brightness: slot.brightness,
+                contrast: slot.contrast,
+                surfaceHint: 'card'
+            });
+            if (appState.config.roundedCorners && VisionAI.applySmoothRoundedCornersCanvas) {
+                const radiusPx = Math.round((3.18 / Math.max(20, appState.config.widthMm)) * crispCanvas.width);
+                VisionAI.applySmoothRoundedCornersCanvas(crispCanvas, radiusPx);
+            }
+            return crispCanvas.toDataURL('image/jpeg', 0.96);
+        }
+        return slot.finalDataUrl;
+    }
+
+    function buildDualPrintAreaDom(layout, forActualPrint = false) {
         const printArea = document.getElementById('print-area');
         const makePrintCard = (pos, dataUrl) => {
             if (!dataUrl) return '';
@@ -13765,8 +14684,8 @@ ${worksheets}
 
         printArea.innerHTML = `
             <div class="print-sheet ${layout.isPortrait ? 'portrait' : 'landscape'}">
-                ${makePrintCard(layout.frontPos, appState.front.finalDataUrl)}
-                ${makePrintCard(layout.backPos, appState.back.finalDataUrl)}
+                ${makePrintCard(layout.frontPos, getDualSlotPrintDataUrl('front', forActualPrint))}
+                ${makePrintCard(layout.backPos, getDualSlotPrintDataUrl('back', forActualPrint))}
             </div>
         `;
     }
@@ -14099,24 +15018,92 @@ ${worksheets}
 
     function startLiveAiQuadLoop() {
         clearInterval(appState.cameraAiTimer);
+        if (appState.cameraRafId) {
+            cancelAnimationFrame(appState.cameraRafId);
+            appState.cameraRafId = 0;
+        }
         const probeCanvas = document.createElement('canvas');
+        const pctx = probeCanvas.getContext('2d', { willReadFrequently: true }) || probeCanvas.getContext('2d');
+        let targetNormQuad = null;
 
-        appState.cameraAiTimer = setInterval(() => {
+        // 60 FPS smooth Liquid Glass quad renderer
+        const renderOverlay60Fps = () => {
+            if (!appState.cameraStream) {
+                appState.cameraRafId = 0;
+                return;
+            }
             const video = document.getElementById('cameraVideo');
             const wrap = document.getElementById('cameraViewportWrap');
             const overlay = document.getElementById('cameraAiOverlay');
+            if (video && overlay && video.videoWidth && video.videoHeight) {
+                const boxW = (wrap ? wrap.clientWidth : video.clientWidth) || video.videoWidth;
+                const boxH = (wrap ? wrap.clientHeight : video.clientHeight) || video.videoHeight;
+                if (overlay.width !== boxW) overlay.width = boxW;
+                if (overlay.height !== boxH) overlay.height = boxH;
+                const octx = overlay.getContext('2d');
+                octx.clearRect(0, 0, boxW, boxH);
+
+                if (targetNormQuad && Date.now() >= appState.cameraCooldownUntil) {
+                    if (!appState.cameraSmoothedQuad) {
+                        appState.cameraSmoothedQuad = targetNormQuad.map(p => ({ x: p.x, y: p.y }));
+                    } else {
+                        const alpha = 0.34;
+                        for (let i = 0; i < 4; i++) {
+                            appState.cameraSmoothedQuad[i].x += (targetNormQuad[i].x - appState.cameraSmoothedQuad[i].x) * alpha;
+                            appState.cameraSmoothedQuad[i].y += (targetNormQuad[i].y - appState.cameraSmoothedQuad[i].y) * alpha;
+                        }
+                    }
+
+                    const map = computeCameraViewportMapping(video, boxW, boxH, appState.cameraFitMode || 'cover');
+                    const pts = appState.cameraSmoothedQuad.map(p => ({
+                        x: map.dispX + p.x * map.dispW,
+                        y: map.dispY + p.y * map.dispH
+                    }));
+
+                    octx.save();
+                    octx.beginPath();
+                    octx.moveTo(pts[0].x, pts[0].y);
+                    octx.lineTo(pts[1].x, pts[1].y);
+                    octx.lineTo(pts[2].x, pts[2].y);
+                    octx.lineTo(pts[3].x, pts[3].y);
+                    octx.closePath();
+                    octx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+                    octx.fill();
+                    octx.lineWidth = 3.2;
+                    octx.strokeStyle = '#10b981';
+                    octx.stroke();
+
+                    for (let i = 0; i < 4; i++) {
+                        const pt = pts[i];
+                        octx.beginPath();
+                        octx.arc(pt.x, pt.y, 11, 0, Math.PI * 2);
+                        octx.fillStyle = 'rgba(16, 185, 129, 0.28)';
+                        octx.fill();
+
+                        octx.beginPath();
+                        octx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+                        octx.fillStyle = '#ffffff';
+                        octx.fill();
+                        octx.strokeStyle = '#059669';
+                        octx.lineWidth = 2.5;
+                        octx.stroke();
+                    }
+                    octx.restore();
+                }
+            }
+            appState.cameraRafId = requestAnimationFrame(renderOverlay60Fps);
+        };
+        appState.cameraRafId = requestAnimationFrame(renderOverlay60Fps);
+
+        // High-rate ~12 Hz AI quad detector (zero-allocation feature maps)
+        appState.cameraAiTimer = setInterval(() => {
+            const video = document.getElementById('cameraVideo');
+            const wrap = document.getElementById('cameraViewportWrap');
             const hud = document.getElementById('cameraHudStatus');
-            if (!video || !overlay || !video.videoWidth || !video.videoHeight) return;
+            if (!video || !video.videoWidth || !video.videoHeight) return;
 
-            const boxW = (wrap ? wrap.clientWidth : video.clientWidth) || video.videoWidth;
-            const boxH = (wrap ? wrap.clientHeight : video.clientHeight) || video.videoHeight;
-            overlay.width = boxW;
-            overlay.height = boxH;
-            const octx = overlay.getContext('2d');
-            octx.clearRect(0, 0, boxW, boxH);
-
-            // Sheet-swap / card-flip cooldown after Auto-Shutter
             if (Date.now() < appState.cameraCooldownUntil) {
+                targetNormQuad = null;
                 setCameraLockedVisualState(false);
                 if (hud) {
                     hud.textContent = appState.cameraPresetMode === 'id_card' && appState.cameraIdStep === 2
@@ -14126,14 +15113,14 @@ ${worksheets}
                 return;
             }
 
+            const boxW = (wrap ? wrap.clientWidth : video.clientWidth) || video.videoWidth;
+            const boxH = (wrap ? wrap.clientHeight : video.clientHeight) || video.videoHeight;
             const map = computeCameraViewportMapping(video, boxW, boxH, appState.cameraFitMode || 'cover');
 
-            // Sample ONLY the visible camera region so AI 4-corner detection matches what user frames 100%
-            const pw = 340;
+            const pw = 320;
             const ph = Math.max(140, Math.round((map.srcH / map.srcW) * pw));
-            probeCanvas.width = pw;
-            probeCanvas.height = ph;
-            const pctx = probeCanvas.getContext('2d');
+            if (probeCanvas.width !== pw) probeCanvas.width = pw;
+            if (probeCanvas.height !== ph) probeCanvas.height = ph;
             pctx.drawImage(video, map.srcX, map.srcY, map.srcW, map.srcH, 0, 0, pw, ph);
             const img = pctx.getImageData(0, 0, pw, ph);
 
@@ -14147,66 +15134,24 @@ ${worksheets}
                     y: p.y / ph
                 }));
 
-                // Temporal EMA smoothing to eliminate hand-tremor jitter while tracking real movement
                 let normDelta = 1.0;
-                if (appState.cameraSmoothedQuad) {
+                if (appState.cameraLastQuad) {
                     normDelta = 0;
                     for (let i = 0; i < 4; i++) {
                         normDelta += Math.hypot(
-                            normCorners[i].x - appState.cameraSmoothedQuad[i].x,
-                            normCorners[i].y - appState.cameraSmoothedQuad[i].y
+                            normCorners[i].x - appState.cameraLastQuad[i].x,
+                            normCorners[i].y - appState.cameraLastQuad[i].y
                         );
                     }
                     normDelta *= 0.25;
                 }
 
-                if (!appState.cameraSmoothedQuad || normDelta > 0.14) {
-                    appState.cameraSmoothedQuad = normCorners;
-                } else {
-                    const alpha = 0.48;
-                    appState.cameraSmoothedQuad = appState.cameraSmoothedQuad.map((prev, i) => ({
-                        x: prev.x * (1 - alpha) + normCorners[i].x * alpha,
-                        y: prev.y * (1 - alpha) + normCorners[i].y * alpha
-                    }));
+                if (normDelta > 0.16) {
+                    appState.cameraSmoothedQuad = normCorners.map(p => ({ x: p.x, y: p.y }));
                 }
-
-                const pts = appState.cameraSmoothedQuad.map(p => ({
-                    x: map.dispX + p.x * map.dispW,
-                    y: map.dispY + p.y * map.dispH
-                }));
-
-                setCameraLockedVisualState(true);
-
-                octx.save();
-                octx.beginPath();
-                octx.moveTo(pts[0].x, pts[0].y);
-                octx.lineTo(pts[1].x, pts[1].y);
-                octx.lineTo(pts[2].x, pts[2].y);
-                octx.lineTo(pts[3].x, pts[3].y);
-                octx.closePath();
-                octx.fillStyle = 'rgba(16, 185, 129, 0.22)';
-                octx.fill();
-                octx.lineWidth = 3.2;
-                octx.strokeStyle = '#10b981';
-                octx.stroke();
-
-                pts.forEach(pt => {
-                    octx.beginPath();
-                    octx.arc(pt.x, pt.y, 11, 0, Math.PI * 2);
-                    octx.fillStyle = 'rgba(16, 185, 129, 0.28)';
-                    octx.fill();
-
-                    octx.beginPath();
-                    octx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
-                    octx.fillStyle = '#ffffff';
-                    octx.fill();
-                    octx.strokeStyle = '#059669';
-                    octx.lineWidth = 2.5;
-                    octx.stroke();
-                });
-                octx.restore();
-
+                targetNormQuad = normCorners;
                 appState.cameraLastQuad = normCorners;
+                setCameraLockedVisualState(true);
 
                 if (normDelta < 0.022 && res.confidence >= 0.64) {
                     appState.cameraStableFrames++;
@@ -14214,10 +15159,10 @@ ${worksheets}
                         MobileNative.triggerHapticFeedback('light');
                     }
                     if (hud) {
-                        hud.textContent = `✓ Đã khóa chuẩn 4 góc (${Math.min(100, appState.cameraStableFrames * 20)}%) — Giữ yên...`;
+                        hud.textContent = `✓ Đã khóa chuẩn 4 góc (${Math.min(100, Math.round(appState.cameraStableFrames * 14.5))}%) — Giữ yên...`;
                     }
                     const autoShutter = document.getElementById('toggleAutoShutter')?.checked;
-                    if (autoShutter && appState.cameraStableFrames >= 5) {
+                    if (autoShutter && appState.cameraStableFrames >= 7) {
                         appState.cameraStableFrames = 0;
                         captureCameraFrame();
                     }
@@ -14226,6 +15171,7 @@ ${worksheets}
                     if (hud) hud.textContent = 'Đã nhận diện 4 góc tài liệu — Giữ chắc tay để lấy nét';
                 }
             } else {
+                targetNormQuad = null;
                 appState.cameraStableFrames = 0;
                 appState.cameraLastQuad = null;
                 appState.cameraSmoothedQuad = null;
@@ -14242,12 +15188,16 @@ ${worksheets}
                     }
                 }
             }
-        }, 160);
+        }, 85);
     }
 
     function stopCameraStream() {
         clearInterval(appState.cameraAiTimer);
         appState.cameraAiTimer = null;
+        if (appState.cameraRafId) {
+            cancelAnimationFrame(appState.cameraRafId);
+            appState.cameraRafId = 0;
+        }
         appState.cameraTorchOn = false;
         appState.cameraSmoothedQuad = null;
         setCameraLockedVisualState(false);
@@ -14937,7 +15887,7 @@ ${worksheets}
         return doc;
     }
 
-    function exportMultiModePDF() {
+    function exportMultiModePDF(skipSavePrompt = false) {
         if (!appState.multiPages.length) {
             setStatus('Chưa có trang tài liệu nào để xuất PDF.', 'error');
             showToast('Hãy thêm ít nhất 1 trang tài liệu!');
@@ -14947,12 +15897,16 @@ ${worksheets}
             setStatus('Thư viện tạo PDF chưa sẵn sàng.', 'error');
             return;
         }
+        if (!skipSavePrompt) {
+            openSaveFileModal('a4_pdf');
+            return;
+        }
 
         const dpi = parseInt(document.getElementById('mpDpi').value, 10) || 300;
         const hasPwd = Boolean((document.getElementById('mpPdfPassword')?.value || '').trim());
         const cleanFilename = VisionAI.formatCleanPdfFilename(
             document.getElementById('mpPdfFilename').value,
-            'Tai lieu scan A4'
+            getDefaultTimestampBaseName()
         );
         updateCleanNameHints(true);
         setStatus(`Đang kết xuất PDF${hasPwd ? ' (Đã mã hóa mật khẩu)' : ''} (${dpi} DPI): "${cleanFilename}"...`, 'busy');
@@ -14962,14 +15916,14 @@ ${worksheets}
                 const doc = buildMultiModeJsPdfDocument();
                 downloadPdfBlobCleanName(doc, cleanFilename);
                 toggleMobileInspectorSheet(false);
-                setStatus(`Đã xuất PDF thành công: "${cleanFilename}"${hasPwd ? ' 🔒 Đã khóa mật khẩu' : ''}.`);
-                showToast(`Đã xuất: ${cleanFilename}`);
+                setStatus(`Đã lưu PDF thành công: "${cleanFilename}"${hasPwd ? ' 🔒 Đã khóa mật khẩu' : ''}.`);
+                showToast(`✓ Đã lưu: ${cleanFilename}`);
             } catch (err) {
                 console.error(err);
                 setStatus('Lỗi xuất PDF: ' + err.message, 'error');
                 showToast('Xuất PDF thất bại!');
             }
-        }, 35);
+        }, 20);
     }
 
     function shareMultiModePDF() {
@@ -14977,9 +15931,10 @@ ${worksheets}
             showToast('Hãy thêm ít nhất 1 trang A4!');
             return;
         }
+        refreshAutoTimestampFilename('a4', false);
         const cleanFilename = VisionAI.formatCleanPdfFilename(
             document.getElementById('mpPdfFilename').value,
-            'Tai lieu scan A4'
+            getDefaultTimestampBaseName()
         );
         updateCleanNameHints(true);
         setStatus(`Đang chuẩn bị chia sẻ tệp "${cleanFilename}"...`, 'busy');
@@ -14990,7 +15945,7 @@ ${worksheets}
             } catch (err) {
                 setStatus('Lỗi chia sẻ PDF: ' + err.message, 'error');
             }
-        }, 35);
+        }, 20);
     }
 
     function buildDualModeJsPdfDocument() {
@@ -15023,7 +15978,7 @@ ${worksheets}
         return doc;
     }
 
-    function exportDualModePDF() {
+    function exportDualModePDF(skipSavePrompt = false) {
         if (!appState.front.processedCanvas && !appState.back.processedCanvas) {
             setStatus('Vui lòng nạp ít nhất 1 mặt giấy tờ trước khi xuất PDF.', 'error');
             showToast('Chưa có ảnh giấy tờ để xuất PDF!');
@@ -15033,10 +15988,14 @@ ${worksheets}
             setStatus('Thư viện xuất PDF chưa sẵn sàng.', 'error');
             return;
         }
+        if (!skipSavePrompt) {
+            openSaveFileModal('dual_pdf');
+            return;
+        }
 
         const cleanFilename = VisionAI.formatCleanPdfFilename(
             document.getElementById('dualPdfFilename').value,
-            'Giay to scan A4'
+            getDefaultTimestampBaseName()
         );
         updateCleanNameHints(true);
         setStatus(`Đang kết xuất PDF chuẩn 1:1 (${appState.config.dpi} DPI): "${cleanFilename}"...`, 'busy');
@@ -15045,13 +16004,13 @@ ${worksheets}
             try {
                 const doc = buildDualModeJsPdfDocument();
                 downloadPdfBlobCleanName(doc, cleanFilename);
-                setStatus(`Đã xuất PDF thành công: "${cleanFilename}" (${appState.config.dpi} DPI).`);
-                showToast(`Đã xuất: ${cleanFilename}`);
+                setStatus(`Đã lưu PDF thành công: "${cleanFilename}" (${appState.config.dpi} DPI).`);
+                showToast(`✓ Đã lưu: ${cleanFilename}`);
             } catch (err) {
                 console.error(err);
                 setStatus('Lỗi xuất PDF: ' + err.message, 'error');
             }
-        }, 35);
+        }, 20);
     }
 
     function shareDualModePDF() {
@@ -15059,9 +16018,10 @@ ${worksheets}
             showToast('Chưa có ảnh giấy tờ để chia sẻ!');
             return;
         }
+        refreshAutoTimestampFilename('dual', false);
         const cleanFilename = VisionAI.formatCleanPdfFilename(
             document.getElementById('dualPdfFilename').value,
-            'Giay to scan A4'
+            getDefaultTimestampBaseName()
         );
         updateCleanNameHints(true);
         setTimeout(async () => {
@@ -15071,7 +16031,22 @@ ${worksheets}
             } catch (err) {
                 setStatus('Lỗi chia sẻ PDF: ' + err.message, 'error');
             }
-        }, 35);
+        }, 20);
+    }
+
+    function getA4PagePrintDataUrl(page) {
+        const autoPrintCrisp = Boolean(document.getElementById('chkAutoPrintCrisp')?.checked);
+        if (autoPrintCrisp && page.warpedCanvas && (page.bgMode === 'clear_natural' || page.bgMode === 'original')) {
+            const printCanvas = VisionAI.enhanceDocumentCanvas(page.warpedCanvas, {
+                fineRotate: page.fineRotate,
+                bgMode: 'print_crisp',
+                brightness: page.brightness,
+                contrast: page.contrast,
+                omniFix: page.omniFix
+            });
+            return printCanvas.toDataURL('image/jpeg', 0.96);
+        }
+        return page.dataUrl;
     }
 
     function prepareMultiModePrintArea() {
@@ -15094,10 +16069,11 @@ ${worksheets}
             const c = page.processedCanvas;
             const imgRatio = c.width / Math.max(1, c.height);
             const isNearA4 = Math.abs(imgRatio - stdRatio) / stdRatio <= 0.035;
+            const printImgSrc = getA4PagePrintDataUrl(page);
             if (fitMode === 'fill' || (isBorderless && isNearA4)) {
                 return `
                     <div class="print-sheet ${effectiveOrient}">
-                        <img src="${page.dataUrl}" style="width:100%; height:100%; object-fit:fill; display:block;">
+                        <img src="${printImgSrc}" style="width:100%; height:100%; object-fit:fill; display:block;">
                     </div>
                 `;
             }
@@ -15116,7 +16092,7 @@ ${worksheets}
             return `
                 <div class="print-sheet ${effectiveOrient}">
                     <div class="print-card-box" style="left:${left}mm; top:${top}mm; width:${drawW}mm; height:${drawH}mm;">
-                        <img src="${page.dataUrl}" alt="">
+                        <img src="${printImgSrc}" alt="">
                     </div>
                 </div>
             `;
@@ -15129,7 +16105,8 @@ ${worksheets}
             return;
         }
         prepareMultiModePrintArea();
-        setStatus(`Đang mở hộp thoại in ${appState.multiPages.length} trang A4 tràn khít 100%...`);
+        const autoPrintCrisp = Boolean(document.getElementById('chkAutoPrintCrisp')?.checked);
+        setStatus(`Đang mở hộp thoại in ${appState.multiPages.length} trang A4 tràn khít 100%${autoPrintCrisp ? ' (Đã tối ưu Màu chuẩn In sắc nét)' : ''}...`);
         setTimeout(() => window.print(), 90);
     }
 
@@ -15140,8 +16117,8 @@ ${worksheets}
         }
         const layout = computeDualA4LayoutMm();
         updateDynamicPrintPageStyle(layout.isPortrait ? 'portrait' : 'landscape');
-        buildDualPrintAreaDom(layout);
-        setStatus('Đang mở hộp thoại in A4 chuẩn 1:1 (Chọn Tỷ lệ 100% và Lề: Không có)...');
+        buildDualPrintAreaDom(layout, true);
+        setStatus('Đang mở hộp thoại in A4 chuẩn 1:1 (Đã tối ưu Màu chuẩn In chống mờ & tối)...');
         setTimeout(() => window.print(), 90);
     }
 
@@ -15628,7 +16605,9 @@ ${worksheets}
             return;
         }
         page.warpedCanvas = cloneCanvas(work);
+        page._proxyCanvas = buildPreviewProxyCanvas(page.warpedCanvas, 920);
         reprocessA4PageEnhancement(page);
+        refreshAutoTimestampFilename('a4', false);
         renderMultiPagesGrid();
         syncActiveA4StageUI();
         closeEraserModal();
@@ -16185,41 +17164,53 @@ ${worksheets}
         const raw = appState.mode === 'a4'
             ? document.getElementById('mpPdfFilename')?.value
             : document.getElementById('dualPdfFilename')?.value;
-        return String(raw || 'Tai lieu scan A4').replace(/\.[^.]+$/, '');
+        return String(raw || getDefaultTimestampBaseName()).replace(/\.(pdf|docx?|xlsx?|jpe?g|png|txt)$/i, '');
     }
 
-    function exportCurrentToWord() {
+    function exportCurrentToWord(skipSavePrompt = false) {
         const pages = collectExportablePages();
         if (!pages.length || !window.PdfToolbox) {
             showToast('Hãy thêm ít nhất 1 trang tài liệu trước khi xuất Word!');
             return;
         }
-        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'doc', 'Tai lieu Word');
+        if (!skipSavePrompt) {
+            openSaveFileModal('word');
+            return;
+        }
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'doc', getDefaultTimestampBaseName());
         const html = PdfToolbox.buildWordDocumentHtml(pages, cleanName.replace(/\.doc$/i, ''), true);
         const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
         downloadBlobCleanName(blob, cleanName);
-        setStatus(`Đã xuất tệp Word thành công: "${cleanName}".`);
-        showToast(`Đã xuất Word: ${cleanName}`);
+        setStatus(`Đã lưu tệp Word thành công: "${cleanName}".`);
+        showToast(`✓ Đã lưu Word: ${cleanName}`);
     }
 
-    function exportCurrentToExcel() {
+    function exportCurrentToExcel(skipSavePrompt = false) {
         const pages = collectExportablePages();
         if (!pages.length || !window.PdfToolbox) {
             showToast('Hãy thêm ít nhất 1 trang tài liệu trước khi xuất Excel!');
             return;
         }
-        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'xls', 'Bang du lieu Excel');
+        if (!skipSavePrompt) {
+            openSaveFileModal('excel');
+            return;
+        }
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'xls', getDefaultTimestampBaseName());
         const xml = PdfToolbox.buildExcelSpreadsheetXml(pages);
         const blob = new Blob(['\ufeff', xml], { type: 'application/vnd.ms-excel;charset=utf-8' });
         downloadBlobCleanName(blob, cleanName);
-        setStatus(`Đã xuất bảng tính Excel: "${cleanName}".`);
-        showToast(`Đã xuất Excel: ${cleanName}`);
+        setStatus(`Đã lưu bảng tính Excel: "${cleanName}".`);
+        showToast(`✓ Đã lưu Excel: ${cleanName}`);
     }
 
-    function exportCurrentToImages(fmt = 'jpeg') {
+    function exportCurrentToImages(fmt = 'jpeg', skipSavePrompt = false) {
         const pages = collectExportablePages();
         if (!pages.length || !window.PdfToolbox) {
             showToast('Hãy thêm ít nhất 1 trang tài liệu trước khi xuất ảnh!');
+            return;
+        }
+        if (!skipSavePrompt) {
+            openSaveFileModal(fmt === 'png' ? 'a4_png' : 'a4_jpg');
             return;
         }
         const ext = fmt === 'png' ? 'png' : 'jpg';
@@ -16228,15 +17219,15 @@ ${worksheets}
 
         pages.forEach((p, idx) => {
             const suffix = pages.length > 1 ? `${base} Trang ${idx + 1}` : base;
-            const cleanName = PdfToolbox.formatCleanFilename(suffix, ext, 'Anh scan A4');
+            const cleanName = PdfToolbox.formatCleanFilename(suffix, ext, getDefaultTimestampBaseName());
             p.processedCanvas.toBlob((blob) => {
                 if (blob) downloadBlobCleanName(blob, cleanName);
-            }, mime, 0.94);
+            }, mime, 0.95);
         });
-        showToast(`Đã xuất ${pages.length} tệp ảnh (.${ext}) tên sạch không dấu gạch dưới!`);
+        showToast(`✓ Đã lưu ${pages.length} tệp ảnh (.${ext})!`);
     }
 
-    function exportCurrentToTxt() {
+    function exportCurrentToTxt(skipSavePrompt = false) {
         const pages = collectExportablePages();
         if (!pages.length || !window.PdfToolbox) {
             showToast('Hãy thêm ít nhất 1 trang tài liệu trước khi xuất văn bản!');
@@ -16253,10 +17244,14 @@ ${worksheets}
             openOcrModal();
             return;
         }
-        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'txt', 'Van ban OCR');
+        if (!skipSavePrompt) {
+            openSaveFileModal('txt');
+            return;
+        }
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'txt', getDefaultTimestampBaseName());
         const blob = new Blob(['\ufeff', combined], { type: 'text/plain;charset=utf-8' });
         downloadBlobCleanName(blob, cleanName);
-        showToast(`Đã xuất văn bản: ${cleanName}`);
+        showToast(`✓ Đã lưu văn bản: ${cleanName}`);
     }
 
     /* --- 11B.6 Folder Document Vault (IndexedDB) & Phone <-> PC Cloud Sync --- */
@@ -16636,6 +17631,7 @@ ${worksheets}
             return true;
         }
         const modalClosePairs = [
+            ['saveFileModal', closeSaveFileModal],
             ['annotateModal', closeAnnotateModal],
             ['settingsModal', closeSettingsModal],
             ['cropModal', closeCropModal],
@@ -16782,8 +17778,17 @@ ${worksheets}
        11D. APP INFO (VERSION & COPYRIGHT) + IN-APP ONLINE AUTO-UPDATER CONTROLLER
        ========================================================================= */
 
-    const _localDefaultReleaseDate = '2026-12-20';
+    const _localDefaultReleaseDate = '2026-12-25';
     const _localVersionHistory = [
+        {
+            version: '5.3.0',
+            releasedAt: '2026-12-25',
+            items: [
+                'Tăng tốc toàn diện hiệu năng quét & biên tập (x100 lần tốc độ nội suy Bicubic LUT không cấp phát bộ nhớ tạm, Camera AI 60 FPS mượt mà và thanh trượt chỉnh ảnh phản hồi tức thì).',
+                'AI tự trích xuất & khôi phục ảnh chụp tài liệu bất kỳ thành PDF rõ nét nhất, tự động cân bằng sáng tối hai chiều chống chói lóa/thiếu sáng và bổ sung chế độ Màu chuẩn In sắc nét (chống mờ & tối nội dung khi in).',
+                'Đổi mục Hành động thành Công cụ, tự động đặt tên tệp Tài liệu Scan A4 - dd/mm/yyyy HH:mm sau khi quét hoặc chỉnh sửa và cho phép tùy chỉnh tên tệp linh hoạt ngay khi bấm Lưu.'
+            ]
+        },
         {
             version: '5.2.0',
             releasedAt: '2026-12-20',
@@ -17067,13 +18072,13 @@ ${worksheets}
         }
     }
 
-    async function simulateGithubUpdatePreview(mockVer = '5.2.0') {
+    async function simulateGithubUpdatePreview(mockVer = '5.3.0') {
         if (!window.AutoUpdater) return null;
         _githubBannerDismissed = false;
         const res = await AutoUpdater.checkForGithubUpdate(APP_VERSION, {
             mockRemoteManifest: {
                 version: mockVer,
-                releasedAt: '2026-12-21',
+                releasedAt: '2026-12-25',
                 changelog: [
                     'Tối ưu chất lượng quét tài liệu A4 và nhận diện CCCD 2 mặt thế hệ mới.',
                     'Đồng bộ trực tiếp bản cập nhật phần mềm mới ngay trong ứng dụng chỉ với 1 chạm (giữ nguyên 100% Kho hồ sơ).'
@@ -17816,11 +18821,13 @@ ${worksheets}
         if (target.kind === 'a4' && target.page) {
             target.page.processedCanvas = cloneCanvas(workCanvas);
             target.page.warpedCanvas = cloneCanvas(workCanvas);
+            target.page._proxyCanvas = buildPreviewProxyCanvas(target.page.warpedCanvas, 920);
             target.page.bgMode = 'original';
             target.page.brightness = 0;
             target.page.contrast = 0;
             target.page.fineRotate = 0;
             target.page.dataUrl = target.page.processedCanvas.toDataURL('image/jpeg', 0.96);
+            refreshAutoTimestampFilename('a4', false);
             renderMultiPagesGrid();
             syncActiveA4StageUI();
         } else if (target.kind === 'dual' && target.slot) {
@@ -17837,6 +18844,7 @@ ${worksheets}
                 stageCanvas.height = target.slot.processedCanvas.height;
                 stageCanvas.getContext('2d').drawImage(target.slot.processedCanvas, 0, 0);
             }
+            refreshAutoTimestampFilename('dual', false);
             syncSlotControlsUI(target.side);
             renderA4PreviewAndPrintDom();
         }
@@ -18296,13 +19304,17 @@ ${worksheets}
         return out;
     }
 
-    function exportDualComposedImage() {
+    function exportDualComposedImage(skipSavePrompt = false) {
         const composed = buildDualComposedSheetCanvas(300);
         if (!composed || !window.PdfToolbox) {
             showToast('Chưa có ảnh CCCD / giấy tờ để lưu!');
             return;
         }
-        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'jpg', 'CCCD chuan ty le');
+        if (!skipSavePrompt) {
+            openSaveFileModal('dual_jpg');
+            return;
+        }
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'jpg', getDefaultTimestampBaseName());
         composed.toBlob((blob) => {
             if (!blob) return;
             downloadBlobCleanName(blob, cleanName);
@@ -18317,7 +19329,8 @@ ${worksheets}
             showToast('Chưa có ảnh CCCD / giấy tờ để chia sẻ!');
             return;
         }
-        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'jpg', 'CCCD chuan ty le');
+        refreshAutoTimestampFilename('dual', false);
+        const cleanName = PdfToolbox.formatCleanFilename(getCleanExportBaseName(), 'jpg', getDefaultTimestampBaseName());
         composed.toBlob(async (blob) => {
             if (!blob) return;
             if (window.MobileNative) {
@@ -18389,10 +19402,14 @@ ${worksheets}
             if (appState.mode === 'dual') {
                 const layout = computeDualA4LayoutMm();
                 updateDynamicPrintPageStyle(appState.orientation);
-                buildDualPrintAreaDom(layout);
+                buildDualPrintAreaDom(layout, true);
             } else {
                 prepareMultiModePrintArea();
             }
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            if (appState.mode === 'dual') exportDualModePDF(false);
+            else exportMultiModePDF(false);
         } else if (e.key === 'Escape') {
             closeTopActiveOverlay();
         }
@@ -18448,7 +19465,7 @@ ${worksheets}
             if (el) el.addEventListener('blur', () => updateCleanNameHints(true));
         });
 
-        updateCleanNameHints(true);
+        refreshAutoTimestampFilename('both', true);
         updateDynamicPrintPageStyle('portrait');
         renderMultiPagesGrid();
         renderA4PreviewAndPrintDom();
@@ -18525,6 +19542,15 @@ ${worksheets}
         switchMobileDualPane,
         toggleMobileInspectorSheet,
         updateCleanNameHints,
+        refreshAutoTimestampFilename,
+        onManualFilenameInput,
+        openSaveFileModal,
+        closeSaveFileModal,
+        onSaveModalNameInput,
+        onSaveModalKeydown,
+        resetSaveModalTimestampName,
+        confirmSaveFileModal,
+        applyPrintCrispModeQuick,
         handleA4FilesUpload,
         ingestA4Files,
         addA4ScannedPage,
@@ -18538,6 +19564,7 @@ ${worksheets}
         onSelectedA4FilterChange,
         onSelectedA4FineRotate,
         onSelectedA4Sliders,
+        commitSelectedA4Slider,
         resetSelectedA4Slider,
         moveMultiPage,
         rotateMultiPage,
@@ -18559,6 +19586,7 @@ ${worksheets}
         onFineRotateChange,
         onBgModeChange,
         onAdjustSlider,
+        commitDualSlider,
         resetSingleSlider,
         swapFrontAndBack,
         setA4Orientation,

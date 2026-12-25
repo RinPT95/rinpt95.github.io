@@ -33,6 +33,8 @@
         let base = String(rawInput || '').trim();
         base = base.replace(/\.(pdf|docx?|xlsx?|csv|jpe?g|png|txt|scanrin)(\.json)?$/i, '');
         base = base
+            .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, '$1\u2215$2\u2215$3')
+            .replace(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/g, (_, h1, m1, s1) => (s1 ? `${h1}\u2236${m1}\u2236${s1}` : `${h1}\u2236${m1}`))
             .replace(/_+/g, ' ')
             .replace(/[\\/:*?"<>|]+/g, ' ')
             .replace(/\s+/g, ' ')
@@ -41,7 +43,10 @@
         if (!base) {
             base = String(fallbackBase || 'Tai lieu scan A4')
                 .replace(/\.[a-z0-9]+$/i, '')
+                .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, '$1\u2215$2\u2215$3')
+                .replace(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/g, (_, h1, m1, s1) => (s1 ? `${h1}\u2236${m1}\u2236${s1}` : `${h1}\u2236${m1}`))
                 .replace(/_+/g, ' ')
+                .replace(/[\\/:*?"<>|]+/g, ' ')
                 .replace(/\s+/g, ' ')
                 .trim();
         }
